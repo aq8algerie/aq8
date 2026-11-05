@@ -27,3 +27,9 @@ const html = renderToStaticMarkup(<ReconciliationRows rows={rows} />);
 assert.match(html, /archive.pdf/); assert.match(html, /proof/); assert.ok(!html.includes('<script>')); assert.ok(!html.includes('FOREIGN_PRIVATE'));
 assert.equal(JSON.stringify(input), before);
 console.log('Reconciliation: archived clients retained, demo and historical imports excluded, reciprocal reversal links, explicit package links, credit bounds, center isolation, grouped issues and immutable sources passed.');
+
+const webAppointment = { id: 'web-review', centerId: 'center-1', clientId: 'member', createdSource: 'web_public', status: 'booked', dateTime: '2026-11-09T10:00' } as any;
+const creditIssues = buildReconciliation({ ...input, appointments: [webAppointment, { ...webAppointment, id: 'debited', deductedCredits: 1 }, { ...webAppointment, id: 'cancelled', status: 'cancelled' }] });
+assert.ok(creditIssues.some(r => r.id === 'web-review' && r.problems.includes('reservation_credit')));
+assert.ok(!creditIssues.some(r => ['debited', 'cancelled'].includes(r.id)));
+assert.equal(webAppointment.deductedCredits, undefined);

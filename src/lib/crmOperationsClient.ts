@@ -4,6 +4,8 @@ export type CrmOperationAction =
   | 'book_appointment'
   | 'cancel_appointment'
   | 'accept_booking_request'
+  | 'reject_booking_request'
+  | 'reschedule_appointment'
   | 'complete_appointment'
   | 'assign_package'
   | 'record_payment'

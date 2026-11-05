@@ -36,7 +36,7 @@ const activePackage: ClientPackage = {
 
 describe('packageRules', () => {
   it('finds an active package with remaining sessions', () => {
-    assert.equal(findActivePackageForClient(client.id, [activePackage])?.id, activePackage.id);
+    assert.equal(findActivePackageForClient(client.id, [activePackage], new Date('2026-07-12T10:00:00Z'))?.id, activePackage.id);
   });
 
   it('rejects deduction outside the manager center', () => {

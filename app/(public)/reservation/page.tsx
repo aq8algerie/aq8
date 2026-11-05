@@ -72,8 +72,8 @@ export default async function ReservationPage() {
                     desc: "Les disponibilités affichées sont synchronisées en direct avec l'agenda du centre.",
                   },
                   {
-                    title: "3. Réservation instantanée",
-                    desc: "Votre créneau disponible est réservé et confirmé en direct dans l'agenda du centre sans attente.",
+                    title: "3. Confirmation du centre",
+                    desc: "À Ouled Fayet et Bir Khadem, votre demande est vérifiée par le centre avant confirmation. Un crédit est réservé au moment de la confirmation.",
                   },
                 ].map((step, index) => (
                   <div key={index} className="space-y-1">

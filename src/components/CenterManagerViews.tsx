@@ -1,3 +1,4 @@
+import { withPendingBookingHolds } from '../lib/pendingBookingCapacity';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -743,6 +744,13 @@ export function CenterManagerViews({
 
   const handleUpdateAppointment = async (appointment: Appointment): Promise<CrmActionResult> => {
     const fail = (message: string): CrmActionResult => ({ ok: false, error: message });
+    if (['center-1', 'center-2'].includes(centerId)) {
+      try {
+        await runCrmOperation({ action: 'reschedule_appointment', centerId, appointmentId: appointment.id, clientId: appointment.clientId,
+          serviceId: appointment.serviceId, dateTime: appointment.dateTime, notes: appointment.notes || '' });
+        return { ok: true };
+      } catch (error) { return fail(getErrorMessage(error, 'Modification impossible.')); }
+    }
     const original = appointments.find(a => a.id === appointment.id);
     if (['center-1', 'center-2'].includes(centerId) && original?.deductedCredits === 1 &&
       (original.clientId !== appointment.clientId || original.serviceId !== appointment.serviceId)) {
@@ -1234,7 +1242,7 @@ export function CenterManagerViews({
         <AppointmentModal
           clients={centerActiveClients}
           services={centerServices}
-          appointments={appointments.filter(appointment => appointment.centerId === centerId)}
+          appointments={withPendingBookingHolds(appointments.filter(appointment => appointment.centerId === centerId), bookingRequests, centerServices, centerId)}
           centerId={centerId}
           onClose={() => { setShowAptModal(false); setAppointmentPreset(null); }}
           onSubmit={handleAptSubmit}

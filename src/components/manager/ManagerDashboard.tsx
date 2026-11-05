@@ -1,3 +1,4 @@
+import { withPendingBookingHolds } from '../../lib/pendingBookingCapacity';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -121,6 +122,7 @@ export function ManagerDashboard({
   // Filter core lists
   const centerClients = clients.filter(c => c.centerId === centerId);
   const centerAppointments = appointments.filter(a => a.centerId === centerId);
+  const capacityAppointments = withPendingBookingHolds(centerAppointments, bookingRequests, services, centerId);
   const todayBookings = centerAppointments.filter(a => a.dateTime.startsWith(bookingDateFilter));
 
   // Filter based on selected gender
@@ -399,7 +401,7 @@ export function ManagerDashboard({
         />
       </div>
 
-      <ManagerAvailableSlots centerId={centerId} center={center} appointments={centerAppointments} services={services} onBook={onBookSlot} />
+      <ManagerAvailableSlots centerId={centerId} center={center} appointments={capacityAppointments} services={services} onBook={onBookSlot} />
       {canReadFinances && <p className="text-xs text-slate-500">Le chiffre d’affaires affiché couvre les encaissements du CRM actuel. Les écritures de l’ancienne base restent consultables dans Paiements → Historique ancienne base et sont exclues de ces indicateurs tant que leur qualification n’est pas validée.</p>}
 
       <ManagerActionCenter

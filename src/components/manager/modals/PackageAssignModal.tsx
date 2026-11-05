@@ -32,7 +32,7 @@ export function PackageAssignModal({
   const [clientId, setClientId] = useState(initialClientId || '');
   const [packageId, setPackageId] = useState(packages[0]?.id || '');
   const selectedPackage = packages.find(p => p.id === packageId);
-  const [customSessionsCount, setCustomSessionsCount] = useState(selectedPackage?.sessionsCount || 1);
+  const [customSessionsCount, setCustomSessionsCount] = useState<number | ''>(selectedPackage?.sessionsCount || 1);
   const clientPackageIdRef = useRef(`clipkg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,7 +49,7 @@ export function PackageAssignModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || !packageId || customSessionsCount <= 0 || submittingRef.current) return;
+    if (!clientId || !packageId || customSessionsCount === '' || !Number.isInteger(customSessionsCount) || customSessionsCount <= 0 || submittingRef.current) return;
 
     submittingRef.current = true;
     setIsSubmitting(true);
@@ -80,13 +80,13 @@ export function PackageAssignModal({
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Sélectionner l'Adhérent *</label>
-            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
+            <label htmlFor="assign-client" className="font-semibold text-slate-600 block">Sélectionner l'Adhérent *</label>
+            <ClientSearchField inputId="assign-client" clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Type de Forfait disponible *</label>
-            <select
+            <label htmlFor="assign-package" className="font-semibold text-slate-600 block">Type de Forfait disponible *</label>
+            <select id="assign-package"
               value={packageId}
               onChange={(e) => handlePackageChange(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
@@ -115,7 +115,7 @@ export function PackageAssignModal({
               max="500" readOnly={fixedComposition && !selectedPackage?.isFlexible}
               required
               value={customSessionsCount}
-              onChange={(e) => setCustomSessionsCount(Math.max(1, parseInt(e.target.value) || 1))}
+              onChange={(e) => setCustomSessionsCount(e.target.value === '' ? '' : Math.max(1, Number(e.target.value)))}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono font-bold text-sm text-[#0284c7] focus:outline-none"
             />
             <p className="text-[11px] text-slate-500">

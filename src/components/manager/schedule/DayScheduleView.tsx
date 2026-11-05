@@ -114,6 +114,8 @@ export function DayScheduleView({
                             ) : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 font-bold">
+                            {['center-1', 'center-2'].includes(centerId) && apt.createdSource === 'web_public' && apt.status !== 'cancelled' && apt.deductedCredits !== 1 &&
+                              <span className="w-full rounded bg-amber-50 px-2 py-1 text-amber-800">Débit de séance à rapprocher avec le forfait et le paiement</span>}
                             <span className="font-extrabold text-[#0284c7]">{srv?.name || apt.serviceName || (apt.serviceType === 'aq8' ? 'AQ8' : apt.serviceType === 'wonder' ? 'Wonder' : 'Prestation à vérifier')}</span>
                             <span>•</span>
                             <span className="font-mono text-slate-900">{apt.duration || srv?.duration ? `${apt.duration || srv?.duration} min` : 'Durée non renseignée'}</span>

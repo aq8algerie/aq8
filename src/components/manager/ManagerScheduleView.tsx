@@ -1,3 +1,4 @@
+import { withPendingBookingHolds } from '../../lib/pendingBookingCapacity';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -17,6 +18,7 @@ import { getBookingHoursForDate } from '../../lib/bookingCapacityRules';
 import { isBookedStatus } from '../../lib/managerPresentation';
 import { db } from '../../lib/firebase';
 import { runCrmOperation } from '../../lib/crmOperationsClient';
+import { normalizeBookingPhone, bookingNamesMatch } from '../../lib/bookingIdentity';
 import { notifyCrmEmail } from '../../lib/emailNotificationClient';
 import { ProfessionalToast, ProfessionalToastState, ToastAction, ToastType } from './ProfessionalToast';
 import { PendingBookingRequestsPanel } from './schedule/PendingBookingRequestsPanel';
@@ -201,6 +203,7 @@ export function ManagerScheduleView({
   };
   // 3. Client and Package Metadata Helpers
   const { centerClients, centerAppointments } = getCenterScheduleData(centerId, clients, appointments);
+  const capacityAppointments = withPendingBookingHolds(centerAppointments, bookingRequests, services, centerId);
   const appointmentsToRender = getFilteredScheduleAppointments(centerAppointments, centerClients, services, searchTerm);
   const getTechnologyForClient = (clientId: string) => getTechnologyForClientFromData(clientId, clientPackages, packages);
   const getAppointmentsForDayAndHour = (dateStr: string, hourStr: string) => (
@@ -338,8 +341,8 @@ export function ManagerScheduleView({
         throw new Error('Aucune prestation CRM ne correspond à cette demande.');
       }
 
-      const phone = (v: string) => (v || '').replace(/\D/g, '').replace(/^213/, '0');
-      const candidates = clients.filter(c => c.centerId === centerId && c.status !== 'archived' && c.status !== 'suspended' && phone(c.phone) && phone(c.phone) === phone(req.phone));
+      const phone = normalizeBookingPhone;
+      const candidates = clients.filter(c => c.centerId === centerId && c.status !== 'archived' && c.status !== 'suspended' && phone(c.phone) && phone(c.phone) === phone(req.phone) && bookingNamesMatch(c, req));
       if (['center-1', 'center-2'].includes(centerId)) {
         if (candidates.length !== 1) throw new Error('Identifiez d’abord la cliente dans Adhérents et activez son forfait payé, puis acceptez cette demande. Aucun crédit ne sera créé automatiquement.');
         await runCrmOperation({ action: 'accept_booking_request', requestId: req.id, centerId, appointmentId: `apt-${req.id}`,
@@ -398,6 +401,11 @@ export function ManagerScheduleView({
   const handleRejectBookingRequest = async (req: BookingRequest) => {
     setProcessingId(req.id);
     try {
+      if (['center-1', 'center-2'].includes(centerId)) {
+        await runCrmOperation({ action: 'reject_booking_request', centerId, requestId: req.id });
+        showToast('Demande refusée ; place libérée.', 'success', 'booking-request');
+        return;
+      }
       const processedAt = new Date().toISOString();
       await rejectBookingRequestInTransaction(db, {
         requestId: req.id,
@@ -505,7 +513,7 @@ export function ManagerScheduleView({
           timelineHours={focusedDateTimelineHours}
           focusedDate={focusedDate}
           centerId={centerId}
-          centerAppointments={centerAppointments}
+          centerAppointments={capacityAppointments}
           centerClients={centerClients}
           services={services}
           selectedIds={selectedIds}
@@ -585,7 +593,7 @@ export function ManagerScheduleView({
         appointment={editingApt}
         centerClients={centerClients}
         services={services}
-        appointments={centerAppointments}
+        appointments={capacityAppointments}
         onAppointmentChange={setEditingApt}
         onSubmit={handleEditSubmit}
         onClose={() => setEditingApt(null)}

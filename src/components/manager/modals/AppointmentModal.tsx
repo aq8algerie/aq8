@@ -100,13 +100,13 @@ export function AppointmentModal({
         {['center-1', 'center-2'].includes(centerId) && <p className="mx-5 mt-4 rounded-xl bg-sky-50 p-3 text-xs text-sky-800">Une séance AQ8 ou Wonder sera déduite à la réservation. L’annulation par le centre restitue le crédit.</p>}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Choisir l'adhérente *</label>
-            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} />
+            <label htmlFor="appointment-client" className="font-semibold text-slate-600 block">Choisir l'adhérente *</label>
+            <ClientSearchField inputId="appointment-client" clients={clients} value={clientId} onChange={setClientId} />
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Prestation *</label>
-            <select
+            <label htmlFor="appointment-service" className="font-semibold text-slate-600 block">Prestation *</label>
+            <select id="appointment-service"
               value={serviceId}
               onChange={(e) => setServiceId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
@@ -123,8 +123,8 @@ export function AppointmentModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Date</label>
-              <input
+              <label htmlFor="appointment-date" className="font-semibold text-slate-600 block">Date</label>
+              <input id="appointment-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
@@ -133,8 +133,8 @@ export function AppointmentModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Créneau Horaire *</label>
-              <select
+              <label htmlFor="appointment-time" className="font-semibold text-slate-600 block">Créneau Horaire *</label>
+              <select id="appointment-time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
@@ -158,8 +158,8 @@ export function AppointmentModal({
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Instructions spécifiques</label>
-            <input
+            <label htmlFor="appointment-notes" className="font-semibold text-slate-600 block">Instructions spécifiques</label>
+            <input id="appointment-notes"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

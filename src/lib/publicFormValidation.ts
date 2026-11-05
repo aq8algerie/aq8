@@ -36,8 +36,8 @@ type ValidationResult<T> =
   | { valid: true; data: T }
   | { valid: false; error: string };
 
-function normalizeText(value: string): string {
-  return value.trim().replace(/\s+/g, ' ');
+function normalizeText(value: unknown): string {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
 function isValidOptionalEmail(email: string): boolean {
@@ -85,8 +85,8 @@ export function validatePublicBookingRequest(
     phone: normalizeText(input.phone),
     email: normalizeText(input.email).toLowerCase(),
     service: normalizeText(input.service),
-    bookingDate: input.bookingDate.trim(),
-    bookingTime: input.bookingTime.trim()
+    bookingDate: normalizeText(input.bookingDate),
+    bookingTime: normalizeText(input.bookingTime)
   };
 
   if (!isValidLength(data.centerId, 80) || !isValidLength(data.centerName, 160)) {
@@ -132,9 +132,9 @@ export function validatePublicContactMessage(
     name: normalizeText(input.name),
     phone: normalizeText(input.phone),
     email: normalizeText(input.email).toLowerCase(),
-    requestType: input.requestType.trim(),
+    requestType: normalizeText(input.requestType),
     centerId: normalizeText(input.centerId),
-    message: input.message.trim()
+    message: normalizeText(input.message)
   };
 
   if (!isValidLength(data.name, 120)) {

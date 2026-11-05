@@ -4,6 +4,7 @@ const testFiles = [
   'src/lib/firestoreIsolation.test.ts',
   'src/lib/serverAccessIsolation.test.ts',
   'scripts/session-booking.integration.test.ts',
+  'scripts/crm-review.integration.ts',
 ];
 
 for (const testFile of testFiles) {

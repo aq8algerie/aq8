@@ -1,0 +1,53 @@
+import React from 'react';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Event', 'KeyboardEvent', 'MutationObserver']) {
+  Object.defineProperty(globalThis, key, { value: key === 'window' ? dom.window : (dom.window as any)[key], configurable: true });
+}
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+(globalThis as any).React = React;
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const { render, screen, cleanup, waitFor } = await import('@testing-library/react');
+const user = (await import('@testing-library/user-event')).default.setup({ document: dom.window.document });
+const { PaymentModal } = await import('../src/components/manager/modals/PaymentModal');
+const { AppointmentModal } = await import('../src/components/manager/modals/AppointmentModal');
+const { INITIAL_PACKAGES, INITIAL_SERVICES, INITIAL_CENTERS } = await import('../src/mockData');
+const { buildConfirmedCenterPricing } = await import('./confirmed-center-pricing');
+const confirmed = buildConfirmedCenterPricing(INITIAL_CENTERS[1], INITIAL_PACKAGES, INITIAL_SERVICES);
+const catalog = confirmed.customPackages.map(p => ({ ...p, price: confirmed.customPackagePrices[p.id] ?? p.price }));
+const clients = [{ id: 'demo', firstName: 'Mériem', lastName: 'Exemple', phone: '+213555000001', centerId: 'center-2', status: 'active' }] as any;
+const submissions: any[] = [];
+const submit = async (data: any) => { submissions.push(data); return { ok: false }; };
+const props = { clients, onClose: () => {}, onSubmit: submit, fixedComposition: true };
+const payment = render(<PaymentModal {...props} packages={[]} />);
+assert(screen.getByText('Aucun forfait disponible'));
+payment.rerender(<PaymentModal {...props} packages={catalog} />);
+await waitFor(() => assert.equal((screen.getByLabelText('Montant encaissé (DZD) *') as HTMLInputElement).value, '15000'));
+await user.type(screen.getByRole('combobox', { name: 'Rechercher une cliente par nom ou téléphone' }), 'mer');
+assert.equal(screen.getAllByRole('option').filter(e => e.textContent?.includes('Mériem')).length, 1);
+await user.click(screen.getByRole('option', { name: /Mériem/ }));
+await user.clear(screen.getByLabelText('Montant encaissé (DZD) *'));
+await user.type(screen.getByLabelText('Montant encaissé (DZD) *'), '14000');
+payment.rerender(<PaymentModal {...props} packages={catalog.map(p => ({ ...p }))} />);
+assert.equal((screen.getByLabelText('Montant encaissé (DZD) *') as HTMLInputElement).value, '14000', 'Un rafraîchissement ne doit pas écraser le montant saisi');
+await user.selectOptions(screen.getByLabelText('Forfait concerné *'), 'pkg-seance-libre-wonder');
+await waitFor(() => assert.equal((screen.getByLabelText('Montant encaissé (DZD) *') as HTMLInputElement).value, '7000'));
+await user.clear(screen.getByLabelText('Nombre de séances attribuées *'));
+await user.type(screen.getByLabelText('Nombre de séances attribuées *'), '2');
+await user.click(screen.getByRole('button', { name: 'Enregistrer le paiement' }));
+assert.equal(submissions.length, 1); assert.equal(submissions[0].clientId, 'demo');
+assert.equal(submissions[0].customSessionsCount, 2); assert.equal(submissions[0].amount, 14000);
+cleanup();
+const appointment = render(<AppointmentModal clients={clients} services={[]} appointments={[]} centerId="center-2" center={INITIAL_CENTERS[1]}
+  initialDate="2026-11-09" onClose={() => {}} onSubmit={async () => {}} />);
+assert(screen.getByText('Aucune prestation disponible'));
+appointment.rerender(<AppointmentModal clients={clients} services={INITIAL_SERVICES} appointments={[]} centerId="center-2" center={INITIAL_CENTERS[1]}
+  initialDate="2026-11-09" onClose={() => {}} onSubmit={async () => {}} />);
+await waitFor(() => assert.equal((screen.getByLabelText('Prestation *') as HTMLSelectElement).value, INITIAL_SERVICES[0].id));
+await user.type(screen.getByRole('combobox', { name: 'Rechercher une cliente par nom ou téléphone' }), '0555000');
+await user.keyboard('{Enter}');
+assert((screen.getByRole('combobox', { name: 'Rechercher une cliente par nom ou téléphone' }) as HTMLInputElement).value.includes('Mériem'));
+cleanup(); dom.window.close();
+console.log('ok - interactions réelles des formulaires : recherche, sélection, hydratation et conservation du montant');
+process.exit(0);

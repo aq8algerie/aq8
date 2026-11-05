@@ -30,7 +30,7 @@ export function PendingBookingRequestsPanel({
                 {requests.length}
               </span>
             </h3>
-            <p className="text-xs text-slate-500">Demandes de réservation reçues depuis le site public.</p>
+            <p className="text-xs text-slate-500">À Ouled Fayet et Bir Khadem : vérifiez la fiche et le forfait payé avant confirmation. Le crédit est réservé à l’acceptation.</p>
           </div>
         </div>
       </div>
@@ -45,6 +45,7 @@ export function PendingBookingRequestsPanel({
                 </div>
                 <div>
                   <span className="font-bold text-sm text-slate-800">{request.firstName} {request.lastName}</span>
+                  {request.identityReviewRequired && <span className="block text-xs font-semibold text-amber-700">Identité et centre à vérifier avant confirmation</span>}
                   <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
                     {request.service === 'aq8' ? 'AQ8 EMS' : request.service === 'wonder' ? 'Wonder Axion' : request.service}
                   </span>

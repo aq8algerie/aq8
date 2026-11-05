@@ -330,8 +330,9 @@ export async function sendPublicReservationNotifications(params: {
   center: Center;
   input: PublicBookingRequestInput;
   reservationId: string;
+  pendingConfirmation?: boolean;
 }): Promise<EmailResult[]> {
-  const { center, input, reservationId } = params;
+  const { center, input, reservationId, pendingConfirmation = false } = params;
   const config = getEmailConfig();
   const shortRef = reservationId.slice(0, 8).toUpperCase();
   const rows: Array<[string, unknown]> = [
@@ -348,15 +349,15 @@ export async function sendPublicReservationNotifications(params: {
   const adminTemplate = emailLayout({
     eyebrow: 'Nouvelle réservation web',
     title: 'Une nouvelle réservation vient d\'être enregistrée.',
-    intro: 'La réservation est confirmée automatiquement et intégrée immédiatement dans le planning du centre.',
+    intro: pendingConfirmation ? 'Demande à vérifier et confirmer dans le CRM. Le crédit sera réservé lors de la confirmation.' : 'La réservation est intégrée dans le planning du centre.',
     rows,
     cta: { label: 'Consulter l\'agenda CRM', href: `${config.appUrl}/crm` },
   });
 
   const clientTemplate = emailLayout({
     eyebrow: 'Réservation confirmée',
-    title: `Bonjour ${input.firstName}, votre séance est bien confirmée !`,
-    intro: "Votre créneau d'entraînement est immédiatement réservé et enregistré dans le planning du centre AQ8.",
+    title: pendingConfirmation ? `Bonjour ${input.firstName}, votre demande est bien reçue.` : `Bonjour ${input.firstName}, votre séance est confirmée !`,
+    intro: pendingConfirmation ? "Le centre vérifiera votre dossier et vous confirmera le rendez-vous. Aucun crédit n’est débité avant confirmation." : "Votre rendez-vous est enregistré dans le planning du centre AQ8.",
     rows,
     note: "En cas d'imprévu ou de modification d'horaire, merci d'en informer le centre au moins 24h à l'avance.",
   });
@@ -366,19 +367,19 @@ export async function sendPublicReservationNotifications(params: {
     sendEmail({
       to: centerTo,
       replyTo: input.email || config.replyTo,
-      subject: `Nouvelle réservation confirmée - ${center.name} - ${shortRef}`,
+      subject: `${pendingConfirmation ? 'Nouvelle demande à confirmer' : 'Nouvelle réservation'} - ${center.name} - ${shortRef}`,
       ...adminTemplate,
     }),
     sendEmail({
       to: adminRecipients(centerTo),
       replyTo: input.email || config.replyTo,
-      subject: `Copie admin - Réservation web confirmée - ${center.name} - ${shortRef}`,
+      subject: `Copie admin - ${pendingConfirmation ? 'Demande à confirmer' : 'Réservation web'} - ${center.name} - ${shortRef}`,
       ...adminTemplate,
     }),
     sendEmail({
       to: uniqueEmails([input.email]),
       replyTo: center.email || config.replyTo,
-      subject: `Votre séance AQ8 est confirmée - ${center.name} - ${shortRef}`,
+      subject: `${pendingConfirmation ? 'Votre demande AQ8 est reçue' : 'Votre séance AQ8 est confirmée'} - ${center.name} - ${shortRef}`,
       ...clientTemplate,
     }),
   ]);

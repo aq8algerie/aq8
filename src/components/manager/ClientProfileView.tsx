@@ -35,6 +35,7 @@ import { ClientFollowUpPanel } from './ClientFollowUpPanel';
 import { LegacyHistoryPanel } from './LegacyHistoryPanel';
 import { ClientTimeline } from './ClientTimeline';
 import { ClientStatementButton } from './ClientStatement';
+import { usableClientPackages } from '../../lib/clientCredits';
 
 interface ClientProfileViewProps {
   canReadFinances?: boolean;
@@ -91,8 +92,9 @@ export function ClientProfileView({
 
   // Stats calculation
   const completedSessionsCount = clientApts.filter(a => a.status === 'completed').length;
-  const activePkg = clientPkgs.find(cp => cp.status === 'active' && cp.sessionsRemaining > 0);
-  const totalRemainingSessions = activePkg ? activePkg.sessionsRemaining : 0;
+  const activePackages = usableClientPackages(clientPkgs, client.id, centerId || client.centerId);
+  const activePkg = activePackages[0];
+  const totalRemainingSessions = activePackages.reduce((total, pkg) => total + pkg.sessionsRemaining, 0);
   const initials = `${client.firstName.charAt(0)}${client.lastName.charAt(0)}`.toUpperCase() || 'C';
 
   const cleanPhone = client.phone ? client.phone.replace(/\s+/g, '') : '';

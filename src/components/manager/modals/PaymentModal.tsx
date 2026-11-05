@@ -36,7 +36,7 @@ export function PaymentModal({
   const [clientId, setClientId] = useState(initialClientId || '');
   const [packageId, setPackageId] = useState(packages[0]?.id || '');
   const selectedPackage = packages.find(p => p.id === packageId);
-  const [customSessionsCount, setCustomSessionsCount] = useState(selectedPackage?.sessionsCount || 1);
+  const [customSessionsCount, setCustomSessionsCount] = useState<number | ''>(selectedPackage?.sessionsCount || 1);
   const [amount, setAmount] = useState(selectedPackage?.price || 0);
   const [method, setMethod] = useState<'cash' | 'card' | 'ccp' | 'cheque'>('cash');
   const [receiptNumber, setReceiptNumber] = useState('');
@@ -54,9 +54,10 @@ export function PaymentModal({
       setCustomSessionsCount(defaultCount);
       setAmount(matched.price);
     }
-  }, [packageId, packages]);
+  }, [packageId, selectedPackage?.price, selectedPackage?.sessionsCount, packages.length]);
 
   const handleSessionsChange = (count: number) => {
+    if (!Number.isFinite(count)) { setCustomSessionsCount(''); return; }
     const validCount = Math.max(1, count);
     setCustomSessionsCount(validCount);
     const matched = packages.find(p => p.id === packageId);
@@ -70,7 +71,7 @@ export function PaymentModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || !packageId || amount <= 0 || customSessionsCount <= 0 || submittingRef.current) return;
+    if (!clientId || !packageId || amount <= 0 || customSessionsCount === '' || !Number.isInteger(customSessionsCount) || customSessionsCount <= 0 || submittingRef.current) return;
 
     submittingRef.current = true;
     setIsSubmitting(true);
@@ -105,13 +106,13 @@ export function PaymentModal({
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Adhérent Payeur *</label>
-            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
+            <label htmlFor="payment-client" className="font-semibold text-slate-600 block">Adhérent Payeur *</label>
+            <ClientSearchField inputId="payment-client" clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Forfait concerné *</label>
-            <select
+            <label htmlFor="payment-package" className="font-semibold text-slate-600 block">Forfait concerné *</label>
+            <select id="payment-package"
               value={packageId}
               onChange={(e) => setPackageId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
@@ -126,21 +127,21 @@ export function PaymentModal({
 
           <div className="space-y-1">
             <div className="flex justify-between items-center">
-              <label className="font-semibold text-slate-600 block">Nombre de séances attribuées *</label>
+              <label htmlFor="payment-sessions" className="font-semibold text-slate-600 block">Nombre de séances attribuées *</label>
               {selectedPackage?.isFlexible && (
                 <span className="text-[10px] bg-sky-100 text-[#0284c7] font-extrabold px-2 py-0.5 rounded-md uppercase">
                   Séance Libre
                 </span>
               )}
             </div>
-            <input
+            <input id="payment-sessions"
               type="number"
               min="1"
               max="500"
               readOnly={fixedComposition && !selectedPackage?.isFlexible}
               required
               value={customSessionsCount}
-              onChange={(e) => handleSessionsChange(parseInt(e.target.value) || 1)}
+              onChange={(e) => handleSessionsChange(e.target.value === '' ? NaN : Number(e.target.value))}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono font-bold text-sm text-[#0284c7] focus:outline-none"
             />
             <p className="text-[11px] text-slate-500">
@@ -152,8 +153,9 @@ export function PaymentModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Montant encaissé (DZD) *</label>
-              <input
+              <label htmlFor="payment-amount" className="font-semibold text-slate-600 block">Montant encaissé (DZD) *</label>
+              <input id="payment-amount"
+                min="1" step="1" max="10000000"
                 type="number"
                 required
                 value={amount}
@@ -162,8 +164,8 @@ export function PaymentModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Mode de paiement *</label>
-              <select
+              <label htmlFor="payment-method" className="font-semibold text-slate-600 block">Mode de paiement *</label>
+              <select id="payment-method"
                 value={method}
                 onChange={(e) => setMethod(e.target.value as any)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
@@ -178,8 +180,8 @@ export function PaymentModal({
           </div>
 
           <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Numéro de reçu ou référence (facultatif)</label>
-            <input
+            <label htmlFor="payment-receipt" className="font-semibold text-slate-600 block">Numéro de reçu ou référence (facultatif)</label>
+            <input id="payment-receipt"
               type="text"
               value={receiptNumber}
               onChange={(e) => setReceiptNumber(e.target.value)}

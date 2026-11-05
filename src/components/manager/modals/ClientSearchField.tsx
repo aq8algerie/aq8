@@ -13,8 +13,8 @@ export function searchClients(clients: Client[], query: string) {
     return q.split(/\s+/).every(part => words.some(word => word.startsWith(part)));
   }).sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`, 'fr'));
 }
-export function ClientSearchField({ clients, value, onChange, disabled = false }: {
-  clients: Client[]; value: string; onChange: (id: string) => void; disabled?: boolean;
+export function ClientSearchField({ clients, value, onChange, disabled = false, inputId }: {
+  clients: Client[]; value: string; onChange: (id: string) => void; disabled?: boolean; inputId?: string;
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
@@ -24,7 +24,7 @@ export function ClientSearchField({ clients, value, onChange, disabled = false }
   const selected = clients.find(c => c.id === value);
   const choose = (client: Client) => { onChange(client.id); setQuery(''); setOpen(false); };
   return <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
-    <input role="combobox" aria-label="Rechercher une cliente par nom ou téléphone" aria-expanded={open} aria-controls={id}
+    <input id={inputId} role="combobox" aria-label="Rechercher une cliente par nom ou téléphone" aria-expanded={open} aria-controls={id}
       aria-autocomplete="list" aria-activedescendant={open && results[index] ? `${id}-${index}` : undefined}
       disabled={disabled} required={!value} autoComplete="off"
       value={open ? query : selected ? `${selected.firstName} ${selected.lastName}${selected.phone ? ` · ${selected.phone}` : ''}` : query}

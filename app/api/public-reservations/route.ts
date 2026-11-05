@@ -23,6 +23,8 @@ import {
   isBookingServiceType,
   CenterBookingConfig,
 } from '@/src/lib/bookingCapacityRules';
+import { isOperationalCrmCenterStatus } from '@/src/lib/serverCrmAccess';
+import { bookingPhoneVariants, bookingNamesMatch } from '@/src/lib/bookingIdentity';
 import { sendPublicReservationNotifications } from '@/src/lib/serverEmailNotifications';
 import type { Center, Service } from '@/src/types';
 
@@ -237,7 +239,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
 
   const center = { id: centerSnapshot.id, ...(centerSnapshot.data() as Omit<Center, 'id'>) } as Center;
   const servicesSnapshot = await db.collection('services').get();
-  const services = servicesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Service));
+  const services = [...new Map([...servicesSnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Service)), ...(center.customServices || [])].map(service => [service.id, service])).values()];
   const availableServiceTypes = getAvailablePublicServiceTypes(center, services);
 
   const validation = validatePublicBookingRequest(
@@ -265,6 +267,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
   const slotRef = db.collection('appointment_slots').doc(data.centerId).collection('slots').doc(slotId);
   const publicSlotRef = db.collection('public_booking_slots').doc(data.centerId).collection('slots').doc(slotId);
   let reservedCenter = center;
+  let needsCenterConfirmation = ['center-1', 'center-2'].includes(data.centerId);
 
   await db.runTransaction(async transaction => {
     const transactionCenterSnapshot = await transaction.get(centerRef);
@@ -273,6 +276,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
     }
     const transactionCenter = { id: transactionCenterSnapshot.id, ...(transactionCenterSnapshot.data() as Omit<Center, 'id'>) } as Center;
     reservedCenter = transactionCenter;
+    if (!isOperationalCrmCenterStatus(transactionCenter.status)) throw new PublicReservationError('Ce centre ne prend pas de réservation.');
 
     // Medical safety rule: Strictly forbid AQ8 + Wonder on the same date for the same client
     const existingSameDayAppointments = await transaction.get(
@@ -292,51 +296,21 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
       }
     }
 
-    // Auto-match or Auto-provision Client record for instant linking and CRM Clients tab listing
-    let clientIdToAssign = '';
-    const phoneTrimmed = data.phone.trim();
-    const emailTrimmed = data.email ? data.email.trim().toLowerCase() : '';
-
-    const existingClientByPhone = await transaction.get(
-      db.collection('clients').where('phone', '==', phoneTrimmed).limit(1)
-    );
-
-    let matchedDoc = !existingClientByPhone.empty ? existingClientByPhone.docs[0] : null;
-
-    if (!matchedDoc && emailTrimmed) {
-      const existingClientByEmail = await transaction.get(
-        db.collection('clients').where('email', '==', emailTrimmed).limit(1)
-      );
-      if (!existingClientByEmail.empty) {
-        matchedDoc = existingClientByEmail.docs[0];
-      }
-    }
-
-    if (matchedDoc) {
-      clientIdToAssign = matchedDoc.id;
-      const clientData = matchedDoc.data();
-      if (!clientData.centerId) {
-        transaction.update(matchedDoc.ref, { centerId: data.centerId, updatedAt: createdAt });
-      }
-    } else {
-      const newClientRef = db.collection('clients').doc();
-      clientIdToAssign = newClientRef.id;
-      transaction.set(newClientRef, {
-        id: newClientRef.id,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phone: data.phone,
-        email: data.email || '',
-        centerId: data.centerId,
-        status: 'active',
-        createdAt: createdAt,
-        updatedAt: createdAt,
-      });
-    }
-
+    // Identity hints never change an existing profile or consume credits from an
+    // unauthenticated public request. Ambiguous/foreign profiles require review.
+    const byPhone = await transaction.get(db.collection('clients').where('phone', 'in', bookingPhoneVariants(data.phone)).limit(20));
+    const byEmail = data.email ? await transaction.get(db.collection('clients').where('email', '==', data.email.toLowerCase()).limit(20)) : null;
+    const candidates = [...new Map([...byPhone.docs, ...(byEmail?.docs || [])].map(d => [d.id, d])).values()];
+    const localMatches = candidates.filter(d => d.data().centerId === data.centerId &&
+      (!d.data().status || d.data().status === 'active') && !d.data().mergedIntoClientId && bookingNamesMatch(d.data(), data));
+    const matchedDoc = localMatches.length === 1 ? localMatches[0] : null;
+    const requiresIdentityReview = !matchedDoc && candidates.length > 0;
+    needsCenterConfirmation = ['center-1', 'center-2'].includes(data.centerId) || requiresIdentityReview;
+    const newClientRef = !matchedDoc && !requiresIdentityReview ? db.collection('clients').doc(`cli-public-${requestRef.id}`) : null;
+    const clientIdToAssign = matchedDoc?.id || newClientRef?.id || null;
     const slotSnapshot = await transaction.get(slotRef);
     const slot = await normalizeAdminSlot(transaction, db, slotSnapshot, data.centerId, dateTime, createdAt, transactionCenter);
-    const entryId = `request-${requestRef.id}`;
+    const entryId = needsCenterConfirmation ? `request-${requestRef.id}` : requestRef.id;
     const nextSlot = addBookingHoldToSlot(slot, {
       appointmentId: entryId,
       serviceId: service.id,
@@ -348,6 +322,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
 
     const appointmentRef = db.collection('appointments').doc(requestRef.id);
 
+    if (newClientRef) transaction.create(newClientRef, { id: newClientRef.id, firstName: data.firstName, lastName: data.lastName, phone: data.phone, email: data.email || '', centerId: data.centerId, status: 'active', createdAt, updatedAt: createdAt });
     transaction.set(requestRef, {
       centerId: data.centerId,
       centerName: transactionCenter.name,
@@ -358,13 +333,14 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
       service: data.service,
       bookingDate: data.bookingDate,
       bookingTime: data.bookingTime,
-      status: 'confirmed',
+      status: needsCenterConfirmation ? 'pending' : 'confirmed',
       createdAt,
       reservedAt: createdAt,
       clientId: clientIdToAssign,
+      identityReviewRequired: requiresIdentityReview,
     });
 
-    transaction.set(appointmentRef, {
+    if (!needsCenterConfirmation && clientIdToAssign) transaction.set(appointmentRef, {
       id: requestRef.id,
       centerId: data.centerId,
       centerName: transactionCenter.name,
@@ -383,6 +359,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
       createdAt,
       updatedAt: createdAt,
       createdSource: 'web_public',
+      duration: service.duration,
     });
 
     transaction.set(slotRef, nextSlot);
@@ -391,6 +368,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
 
   const reservation = {
     reservationId: requestRef.id,
+    status: needsCenterConfirmation ? 'pending' as const : 'confirmed' as const,
     centerName: reservedCenter.name,
     service: data.service,
     bookingDate: data.bookingDate,
@@ -401,6 +379,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
     center: reservedCenter,
     input: data,
     reservationId: requestRef.id,
+    pendingConfirmation: needsCenterConfirmation,
   }).catch(error => {
     console.error('Public reservation email notification failed:', error);
   });
@@ -410,7 +389,7 @@ async function createPublicReservation(input: PublicBookingRequestInput) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as PublicBookingRequestInput;
+    const body = ((await request.json().catch(() => ({}))) || {}) as PublicBookingRequestInput;
     // Validate the input first; opening hours must come from the trusted centre record.
     const validation = validatePublicBookingRequest(body, [], new Date(), undefined, { checkOpeningHours: false });
 

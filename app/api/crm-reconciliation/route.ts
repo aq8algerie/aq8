@@ -3,7 +3,7 @@ import { getAdminDb } from '@/src/lib/serverFirebaseAdmin';
 import { assertFinancialAccess, CrmAccessError, getCrmErrorResponse, verifyServerCrmAccess } from '@/src/lib/serverCrmAccess';
 import { readArchives } from '@/src/lib/serverLegacyArchives';
 import { buildReconciliation, filterReconciliation, reconciliationLabels, type ReconciliationIssue } from '@/src/lib/reconciliation';
-import type { Client, ClientPackage, Payment } from '@/src/types';
+import type { Appointment, Client, ClientPackage, Payment } from '@/src/types';
 
 type Analysis = { rows: ReconciliationIssue[]; checkedAt: string };
 // Authorization always precedes cache access, including when a manager's permissions change.
@@ -17,13 +17,16 @@ function analyze(centerId: string) {
     return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
   };
   const analysis = (async () => {
-    const [clients, payments, packages, finance, reservations] = await Promise.all([
+    const [clients, payments, packages, finance, reservations, appointments] = await Promise.all([
       read('clients', ['centerId', 'firstName', 'lastName', 'status']),
       read('payments', ['centerId', 'clientId', 'amount', 'date', 'receiptNumber', 'kind', 'status', 'historicalOnly', 'reportingExcluded', 'reversalOfPaymentId', 'reversedByPaymentId', 'clientPackageId']),
       read('client_packages', ['centerId', 'clientId', 'purchaseDate', 'totalSessions', 'sessionsRemaining', 'sourcePaymentId', 'status', 'historicalOnly']),
       readArchives(centerId, true), readArchives(centerId, false),
+      ['center-1', 'center-2'].includes(centerId) ? db.collection('appointments').where('centerId', '==', centerId).where('createdSource', '==', 'web_public')
+        .select('centerId', 'clientId', 'dateTime', 'status', 'deductedCredits', 'createdSource', 'historicalOnly').get()
+        .then(s => s.docs.map(d => ({ ...d.data(), id: d.id }))) : Promise.resolve([]),
     ]);
-    return { rows: buildReconciliation({ centerId, clients: clients as Client[], payments: payments as Payment[], packages: packages as ClientPackage[], finance, reservations }), checkedAt: new Date().toISOString() };
+    return { rows: buildReconciliation({ centerId, clients: clients as Client[], payments: payments as Payment[], packages: packages as ClientPackage[], finance, reservations, appointments: appointments as Appointment[] }), checkedAt: new Date().toISOString() };
   })();
   if (cache.size >= 8) cache.delete(cache.keys().next().value!);
   const entry = { expires: Date.now() + 120_000, analysis };

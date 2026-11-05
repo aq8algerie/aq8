@@ -1,3 +1,4 @@
+import { usableClientPackages } from '../../lib/clientCredits';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
@@ -83,9 +84,7 @@ export function ManagerClientsView({
   const safeText = (value: unknown) => String(value ?? '').trim();
   const getClientStatus = (client: Client): ClientStatus => client.status === 'suspended' ? 'suspended' : 'active';
   const isSuspended = (client: Client) => getClientStatus(client) === 'suspended';
-  const hasActivePackage = (client: Client) => clientPackages.some(
-    cp => cp.clientId === client.id && cp.status === 'active' && cp.centerId === centerId
-  );
+  const hasActivePackage = (client: Client) => usableClientPackages(clientPackages, client.id, centerId).length > 0;
 
   const getClientDisplayName = (client: Client) => {
     const fullName = [safeText(client.firstName), safeText(client.lastName)].filter(Boolean).join(' ');
@@ -150,8 +149,8 @@ export function ManagerClientsView({
         return (a.createdAt || '').localeCompare(b.createdAt || '');
       }
       if (sortBy === 'balance_desc') {
-        const remA = clientPackages.filter(cp => cp.clientId === a.id && cp.status === 'active').reduce((acc, curr) => acc + curr.sessionsRemaining, 0);
-        const remB = clientPackages.filter(cp => cp.clientId === b.id && cp.status === 'active').reduce((acc, curr) => acc + curr.sessionsRemaining, 0);
+        const remA = usableClientPackages(clientPackages, a.id, centerId).reduce((acc, curr) => acc + curr.sessionsRemaining, 0);
+        const remB = usableClientPackages(clientPackages, b.id, centerId).reduce((acc, curr) => acc + curr.sessionsRemaining, 0);
         return remB - remA;
       }
       return 0;
@@ -461,7 +460,8 @@ export function ManagerClientsView({
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {gridClients.map(client => {
-              const activePkg = clientPackages.find(cp => cp.clientId === client.id && cp.status === 'active' && cp.centerId === centerId);
+              const activePackages = usableClientPackages(clientPackages, client.id, centerId);
+              const remainingSessions = activePackages.reduce((sum, pack) => sum + pack.sessionsRemaining, 0);
               const initials = getClientInitials(client);
               const displayName = getClientDisplayName(client);
               const suspended = isSuspended(client);
@@ -497,8 +497,8 @@ export function ManagerClientsView({
                       {client.email && <div className="flex items-center gap-1.5"><User className="h-3.5 w-3.5 shrink-0 text-slate-400" /> <span className="truncate font-mono">{client.email}</span></div>}
                       <div className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" /> Membre depuis : {safeText(client.createdAt) || '-'}</div>
                       <div className="flex items-center gap-1.5"><Award className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                        {activePkg ? (
-                          <span className="rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Abonnement actif ({activePkg.sessionsRemaining} s. rest)</span>
+                        {activePackages.length > 0 ? (
+                          <span className="rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Abonnement actif ({remainingSessions} s. rest)</span>
                         ) : (
                           <span className="rounded-md border border-slate-150 bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-400">Sans abonnement actif</span>
                         )}
@@ -552,7 +552,8 @@ export function ManagerClientsView({
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {paginatedClients.length > 0 ? paginatedClients.map(client => {
-                    const activePkg = clientPackages.find(cp => cp.clientId === client.id && cp.status === 'active' && cp.centerId === centerId);
+                    const activePackages = usableClientPackages(clientPackages, client.id, centerId);
+              const remainingSessions = activePackages.reduce((sum, pack) => sum + pack.sessionsRemaining, 0);
                     return (
                       <tr key={client.id} className={`transition-colors hover:bg-slate-50/50 ${isSuspended(client) ? 'bg-amber-50/25' : ''}`}>
                         <td className="p-4">{renderSelectionButton(client, true)}</td>
@@ -567,8 +568,8 @@ export function ManagerClientsView({
                         <td className="p-4 font-mono text-slate-500">{safeText(client.email) || '-'}</td>
                         <td className="p-4 text-slate-500">{safeText(client.createdAt) || '-'}</td>
                         <td className="p-4">
-                          {activePkg ? (
-                            <span className="rounded-full border border-green-100 bg-green-50 px-2 py-0.5 text-[9px] font-bold text-green-600">Actif ({activePkg.sessionsRemaining} s. rest)</span>
+                          {activePackages.length > 0 ? (
+                            <span className="rounded-full border border-green-100 bg-green-50 px-2 py-0.5 text-[9px] font-bold text-green-600">Actif ({remainingSessions} s. rest)</span>
                           ) : (
                             <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-400">Sans forfait</span>
                           )}

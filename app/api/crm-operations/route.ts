@@ -20,7 +20,7 @@ import {
   validatePaymentRegistration,
 } from '@/src/lib/paymentRules';
 import { INITIAL_PACKAGES } from '@/src/mockData';
-import { mutateSessionBooking } from '@/src/lib/serverSessionBooking';
+import { mutateSessionBooking, rescheduleSessionBooking, rejectSessionBookingRequest } from '@/src/lib/serverSessionBooking';
 import { initialTechnologyCredits, changeSessionCredit } from '@/src/lib/sessionCredits';
 import type {
   Appointment,
@@ -197,6 +197,9 @@ async function completeAppointment(
     const clientPackageSnapshot = clientPackageRef ? await transaction.get(clientPackageRef) : null;
     const clientPackage = clientPackageSnapshot ? docData<ClientPackage>(clientPackageSnapshot) : undefined;
     if (appointment.deductedCredits === 1 && !clientPackage) throw new CrmAccessError('Le forfait débité est introuvable. Vérification du dossier nécessaire.', 409);
+    if (['center-1', 'center-2'].includes(centerId) && appointment.deductedCredits !== 1 && !clientPackage) {
+      throw new CrmAccessError('Cette réservation ne dispose pas de crédit réservé. Vérifiez le paiement et activez un forfait avant de valider la présence.', 409);
+    }
 
     const clientSnapshot = await transaction.get(db.collection('clients').doc(appointment.clientId));
     const serviceSnapshot = await transaction.get(db.collection('services').doc(appointment.serviceId));
@@ -613,6 +616,14 @@ export async function POST(request: Request) {
     let notification: CrmEmailNotificationPayload | null = null;
 
     switch (payload.action) {
+      case 'reschedule_appointment':
+        result = await rescheduleSessionBooking(actor, payload);
+        if (result.created !== false) notification = { type: 'appointment_updated', centerId: payload.centerId!, appointmentId: payload.appointmentId! };
+        break;
+      case 'reject_booking_request':
+        result = await rejectSessionBookingRequest(actor, payload);
+        if (result.created !== false) notification = { type: 'booking_request_rejected', centerId: payload.centerId!, requestId: payload.requestId! };
+        break;
       case 'book_appointment':
       case 'cancel_appointment':
       case 'accept_booking_request':
@@ -670,7 +681,7 @@ export async function POST(request: Request) {
     const email = notification
       ? await dispatchCrmEmailWithOutbox(getAdminDb(), notification, {
           source: 'crm-operation',
-          idempotencyKey: `${payload.action}:${getPayloadTargetForIdempotency(payload)}`,
+          idempotencyKey: `${payload.action}:${getPayloadTargetForIdempotency(payload)}${payload.action === 'reschedule_appointment' ? ':' + result.updatedAt : ''}`,
         })
       : undefined;
     return NextResponse.json({ ...result, ...(email ? { email } : {}) });

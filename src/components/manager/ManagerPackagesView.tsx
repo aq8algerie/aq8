@@ -1,3 +1,4 @@
+import { effectivePackageStatus } from '../../lib/clientCredits';
 import React from 'react';
 import { Ban, Plus } from 'lucide-react';
 import { Client, ClientPackage, Package } from '../../types';
@@ -20,7 +21,7 @@ export function ManagerPackagesView({
   onCancelPackageClick,
 }: ManagerPackagesViewProps) {
   const centerClients = clients.filter(c => c.centerId === centerId);
-  const centerClientPackages = clientPackages.filter(cp => cp.centerId === centerId);
+  const centerClientPackages = clientPackages.filter(cp => cp.centerId === centerId).map(cp => ({ ...cp, status: effectivePackageStatus(cp) }));
 
   return (
     <div id="manager-packages-view" className="space-y-4">
@@ -55,6 +56,7 @@ export function ManagerPackagesView({
                   const cl = centerClients.find(c => c.id === cp.clientId);
                   const pack = packages.find(p => p.id === cp.packageId);
                   const isCancelled = cp.status === 'cancelled';
+                  const isExpired = cp.status === 'expired';
 
                   return (
                     <tr key={cp.id} className="hover:bg-slate-50/50 transition-colors">
@@ -68,7 +70,7 @@ export function ManagerPackagesView({
                         )}
                       </td>
                       <td className="p-4 font-mono font-bold text-[#0284c7]">
-                        {isCancelled ? 0 : cp.sessionsRemaining} / {pack?.sessionsCount ?? cp.totalSessions}
+                        {(isCancelled || isExpired) ? 0 : cp.sessionsRemaining} / {cp.totalSessions ?? pack?.sessionsCount}
                       </td>
                       <td className="p-4 text-slate-500 font-mono">{cp.purchaseDate}</td>
                       <td className="p-4">
@@ -79,7 +81,7 @@ export function ManagerPackagesView({
                             ? 'bg-green-50 text-green-600'
                             : 'bg-slate-100 text-slate-400'
                         }`}>
-                          {isCancelled ? 'Annulé' : cp.status === 'active' ? 'Actif' : 'Consommé'}
+                          {isCancelled ? 'Annulé' : isExpired ? 'Expiré (45 jours)' : cp.status === 'active' ? 'Actif' : 'Consommé'}
                         </span>
                       </td>
                       <td className="p-4 text-center">
@@ -116,6 +118,7 @@ export function ManagerPackagesView({
             const cl = centerClients.find(c => c.id === cp.clientId);
             const pack = packages.find(p => p.id === cp.packageId);
             const isCancelled = cp.status === 'cancelled';
+                  const isExpired = cp.status === 'expired';
 
             return (
               <div key={cp.id} className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs space-y-3">
@@ -137,7 +140,7 @@ export function ManagerPackagesView({
                         ? 'bg-green-50 text-green-600'
                         : 'bg-slate-100 text-slate-400'
                     }`}>
-                      {isCancelled ? 'Annulé' : cp.status === 'active' ? 'Actif' : 'Consommé'}
+                      {isCancelled ? 'Annulé' : isExpired ? 'Expiré (45 jours)' : cp.status === 'active' ? 'Actif' : 'Consommé'}
                     </span>
                     {!isCancelled && onCancelPackageClick && (
                       <button
@@ -154,7 +157,7 @@ export function ManagerPackagesView({
                 <div className="flex justify-between items-center border-t border-slate-50 pt-2.5 text-xs">
                   <span className="text-[11px] text-slate-500">Affecté le {cp.purchaseDate}</span>
                   <div className="font-mono font-bold text-xs">
-                    Séances: <span className="text-[#0284c7]">{isCancelled ? 0 : cp.sessionsRemaining} / {pack?.sessionsCount ?? cp.totalSessions}</span>
+                    Séances: <span className="text-[#0284c7]">{(isCancelled || isExpired) ? 0 : cp.sessionsRemaining} / {cp.totalSessions ?? pack?.sessionsCount}</span>
                   </div>
                 </div>
               </div>

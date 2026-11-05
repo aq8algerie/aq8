@@ -13,7 +13,7 @@ Application Next.js réunissant le site public, les réservations et le CRM mult
 
 ## Démarrage local
 
-Prérequis : Node.js 20 et un projet Firebase autorisé.
+Prérequis : Node.js 24 et un projet Firebase autorisé.
 
 1. Installer les dépendances avec `npm ci`.
 2. Renseigner un fichier `.env.local` à partir de `.env.example`.

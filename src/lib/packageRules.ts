@@ -38,13 +38,14 @@ export function isPackageExpired(clientPackage: ClientPackage, now: Date = new D
  */
 export function findActivePackageForClient(
   clientId: string,
-  clientPackages: ClientPackage[]
+  clientPackages: ClientPackage[],
+  now = new Date()
 ): ClientPackage | undefined {
   return clientPackages.find(
     cp => cp.clientId === clientId && 
           cp.status === 'active' && 
           cp.sessionsRemaining > 0 &&
-          !isPackageExpired(cp)
+          !isPackageExpired(cp, now)
   );
 }
 

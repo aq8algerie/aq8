@@ -53,6 +53,7 @@ type ReservationResponse = {
   warning?: string;
   reservation?: {
     reservationId: string;
+    status?: 'pending' | 'confirmed';
     centerName: string;
     service: string;
     bookingDate: string;
@@ -111,6 +112,7 @@ export function CenterBookingForm({
   center: propCenter,
   allCenters,
 }: CenterBookingFormProps) {
+  const [reservationPending, setReservationPending] = useState(false);
   const [selectedCenterId, setSelectedCenterId] = useState<string>(propCenterId || "");
 
   const activeCenter = useMemo(() => {
@@ -356,6 +358,8 @@ export function CenterBookingForm({
     }
   }, [availabilityLoading, availableHours, bookingTime, hours, selectedAvailability]);
 
+  const needsCentreConfirmation = ['center-1', 'center-2'].includes(resolvedCenterId);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMsg("");
@@ -402,8 +406,9 @@ export function CenterBookingForm({
         throw new Error(payload?.error || "Réservation impossible pour ce créneau.");
       }
 
+      setReservationPending(payload.reservation?.status === 'pending');
       setSuccessMsg(
-        payload?.warning || `Votre créneau est réservé et confirmé pour le centre ${resolvedCenterName} le ${new Date(bookingDate).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${bookingTime}.`,
+        payload.reservation?.status === 'pending' ? `Votre demande a été reçue pour ${resolvedCenterName}. Le centre vérifiera votre dossier et vous confirmera le rendez-vous. Aucun crédit n'est débité avant cette confirmation.` : payload?.warning || `Votre créneau est réservé et confirmé pour le centre ${resolvedCenterName} le ${new Date(bookingDate).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${bookingTime}.`,
       );
 
       setFirstName("");
@@ -431,7 +436,7 @@ export function CenterBookingForm({
           </div>
           <div className="space-y-2">
             <h2 className="font-display text-xl font-bold text-emerald-900">
-              Rendez-vous confirmé instantanément !
+              {reservationPending ? 'Demande reçue — confirmation du centre à venir' : 'Rendez-vous confirmé !'}
             </h2>
             <p className="text-sm font-medium leading-relaxed text-emerald-800">
               {successMsg}
@@ -460,13 +465,13 @@ export function CenterBookingForm({
       
       <div className="mb-5 space-y-2">
         <span className="text-xs font-bold uppercase text-[#0284c7]">
-          Réservation en ligne instantanée
+          {needsCentreConfirmation ? 'Demande de réservation en ligne' : 'Réservation en ligne'}
         </span>
         <h2 className="font-display text-xl font-bold text-[#353535]">
           {resolvedCenterName ? `Dans votre centre de ${resolvedCenterCity}` : "Séance dans l'un de nos centres"}
         </h2>
         <p className="text-sm font-medium leading-relaxed text-slate-500">
-          Choisissez votre prestation, la date et l'heure souhaitées. Le créneau est bloqué et confirmé directement en temps réel.
+          Choisissez votre prestation, la date et l'heure souhaitées. À Ouled Fayet et Bir Khadem, le centre confirme la demande après vérification du dossier et des crédits.
         </p>
       </div>
 
@@ -802,13 +807,13 @@ export function CenterBookingForm({
               ) : (
                 <>
                   <Calendar className="h-4 w-4" />
-                  Réserver mon créneau (Confirmation instantanée)
+                  {needsCentreConfirmation ? 'Envoyer ma demande au centre' : 'Réserver mon créneau'}
                 </>
               )}
             </button>
 
             <p className="text-xs font-medium leading-relaxed text-slate-500 text-center">
-              Votre réservation bloque immédiatement une place disponible et la confirme en direct dans l'agenda.
+              {needsCentreConfirmation ? 'Le créneau est retenu temporairement pendant le traitement de votre demande. Le rendez-vous sera confirmé par le centre.' : 'Votre centre vous communiquera la confirmation de votre réservation.'}
               En envoyant cette réservation, vous reconnaissez avoir pris connaissance des{" "}
               <a href="/conditions-generales-de-vente" className="font-bold text-slate-700 underline underline-offset-2 hover:text-[#0284c7]">CGV</a>
               {" "}et de la{" "}

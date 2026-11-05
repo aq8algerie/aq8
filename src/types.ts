@@ -138,6 +138,9 @@ export interface ClientGamificationStats {
 export type AppointmentStatus = 'booked' | 'confirmed' | 'completed' | 'cancelled';
 
 export interface Appointment {
+  createdSource?: string;
+  bookingDate?: string;
+  bookingTime?: string;
   historicalOnly?: boolean;
   id: string;
   clientId: string;
@@ -279,6 +282,7 @@ export interface GeneralSettings {
 export type BookingRequestStatus = 'pending' | 'accepted' | 'rejected';
 
 export interface BookingRequest {
+  identityReviewRequired?: boolean;
   id: string;
   centerId: string;
   centerName: string;

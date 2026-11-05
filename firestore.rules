@@ -41,6 +41,10 @@ service cloud.firestore {
       return isSuperAdmin() || isCenterManager(centerId);
     }
 
+    function usesServerBookingOperations(centerId) {
+      return centerId in ['center-1', 'center-2'];
+    }
+
     function canReadFinances(centerId) {
       return isSuperAdmin() || (isCenterManager(centerId)
         && (!('financeRead' in userProfile()) || userProfile().financeRead == true)
@@ -365,10 +369,12 @@ service cloud.firestore {
         || canAccessCenter(resource.data.centerId);
       allow list: if canAccessCenter(resource.data.centerId);
       allow create: if canAccessCenter(request.resource.data.centerId)
+        && !usesServerBookingOperations(request.resource.data.centerId)
         && isBookedAppointmentCreate(appointmentId);
       // Session completion and credit mutations are handled by the authenticated
       // /api/crm-operations route through Firebase Admin.
       allow update: if canAccessCenter(resource.data.centerId)
+        && !usesServerBookingOperations(resource.data.centerId)
         && canAccessCenter(request.resource.data.centerId)
         && (isAppointmentReschedule() || isAppointmentCancellation());
       allow delete: if false;
@@ -396,26 +402,29 @@ service cloud.firestore {
 
     match /appointment_slots/{centerId}/slots/{slotId} {
       allow read: if canAccessCenter(centerId);
-      allow create: if canAccessCenter(centerId) && request.resource.data.centerId == centerId;
+      allow create: if canAccessCenter(centerId) && !usesServerBookingOperations(centerId) && request.resource.data.centerId == centerId;
       allow update: if canAccessCenter(centerId)
+        && !usesServerBookingOperations(centerId)
         && resource.data.centerId == centerId
         && request.resource.data.centerId == centerId;
-      allow delete: if canAccessCenter(centerId) && resource.data.centerId == centerId;
+      allow delete: if canAccessCenter(centerId) && !usesServerBookingOperations(centerId) && resource.data.centerId == centerId;
     }
 
     match /public_booking_slots/{centerId}/slots/{slotId} {
       allow read: if true;
-      allow create: if canAccessCenter(centerId) && request.resource.data.centerId == centerId;
+      allow create: if canAccessCenter(centerId) && !usesServerBookingOperations(centerId) && request.resource.data.centerId == centerId;
       allow update: if canAccessCenter(centerId)
+        && !usesServerBookingOperations(centerId)
         && resource.data.centerId == centerId
         && request.resource.data.centerId == centerId;
-      allow delete: if canAccessCenter(centerId) && resource.data.centerId == centerId;
+      allow delete: if canAccessCenter(centerId) && !usesServerBookingOperations(centerId) && resource.data.centerId == centerId;
     }
 
     match /booking_requests/{requestId} {
       allow create: if false;
       allow read: if canAccessCenter(resource.data.centerId);
       allow update: if canAccessCenter(resource.data.centerId)
+        && !usesServerBookingOperations(resource.data.centerId)
         && canAccessCenter(request.resource.data.centerId)
         && isBookingRequestDecision();
       allow delete: if false;

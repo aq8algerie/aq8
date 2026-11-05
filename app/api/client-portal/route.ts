@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { getAdminAuthInstance, getAdminDb } from '@/src/lib/serverFirebaseAdmin';
 
 import { calculateClientGamification } from '@/src/lib/gamification';
+import { effectivePackageStatus } from '@/src/lib/clientCredits';
+import type { ClientPackage } from '@/src/types';
 import { isOperationalCrmCenterStatus } from '@/src/lib/serverCrmAccess';
 
 function publicRecord(document: { id: string; data(): Record<string, any> }, fields: string[]) {
@@ -128,7 +130,8 @@ export async function POST(request: Request) {
       .map(doc => {
         const record = publicRecord(doc, ['clientId', 'centerId', 'packageId', 'name', 'packageName', 'sessionsRemaining', 'technologyCredits', 'totalSessions', 'sessionsCount', 'purchaseDate', 'createdAt', 'activatedAt', 'status']) as any;
         const definition = packageDefinitions.get(record.packageId);
-        return { ...record, packageName: record.packageName || definition?.name || 'Forfait', type: definition?.type };
+        return { ...record, recordedStatus: record.status, status: effectivePackageStatus(record as ClientPackage),
+          packageName: record.packageName || definition?.name || 'Forfait', type: definition?.type };
       })
       .sort((a: any, b: any) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 

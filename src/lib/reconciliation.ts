@@ -1,4 +1,4 @@
-import type { Client, ClientPackage, Payment } from '../types';
+import type { Appointment, Client, ClientPackage, Payment } from '../types';
 import type { LegacyHistoryRecord } from './legacyHistory';
 import { isHistoricalRecord } from './legacyHistory';
 import { isExcludedFromFinancialReporting } from './financialLedgerRules';
@@ -7,6 +7,7 @@ export const reconciliationLabels = {
   client_reference: 'Dossier absent du centre', original_center: 'Centre d’origine non renseigné',
   reversal_link: 'Annulation à rapprocher', package_payment: 'Lien forfait / paiement à vérifier',
   credits: 'Crédits incohérents',
+  reservation_credit: 'Débit de séance à rapprocher',
 };
 export type ReconciliationProblem = keyof typeof reconciliationLabels;
 export interface ReconciliationIssue {
@@ -14,13 +15,19 @@ export interface ReconciliationIssue {
   date: string; clientId: string; clientName: string; reference: string; problems: ReconciliationProblem[];
   explanation: string; amount?: number; source?: LegacyHistoryRecord['source']; relatedReferences?: string[];
 }
-export function buildReconciliation(input: { centerId: string; clients: Client[]; payments: Payment[]; packages: ClientPackage[]; finance: LegacyHistoryRecord[]; reservations: LegacyHistoryRecord[] }) {
+export function buildReconciliation(input: { centerId: string; clients: Client[]; payments: Payment[]; packages: ClientPackage[]; finance: LegacyHistoryRecord[]; reservations: LegacyHistoryRecord[]; appointments?: Appointment[] }) {
   const { centerId } = input;
   const clients = new Map(input.clients.filter(c => c.centerId === centerId).map(c => [c.id, c]));
   const payments = input.payments.filter(p => p.centerId === centerId && !isHistoricalRecord(p));
   const paymentMap = new Map(payments.map(p => [p.id, p]));
   const issues: ReconciliationIssue[] = [];
   const clientName = (id: string) => { const c = clients.get(id); return c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : ''; };
+  for (const a of (input.appointments || []).filter(a => ['center-1', 'center-2'].includes(centerId) && a.centerId === centerId &&
+    !isHistoricalRecord(a) && a.createdSource === 'web_public' && ['booked', 'confirmed', 'completed'].includes(a.status) && a.deductedCredits !== 1)) {
+    issues.push({ key: `current:reservation:${a.id}`, id: a.id, origin: 'current', kind: 'reservation', date: a.dateTime || '', clientId: a.clientId || '',
+      clientName: clientName(a.clientId), reference: a.id, problems: ['reservation_credit'],
+      explanation: 'Réservation web sans marqueur de crédit débité. Rapprocher le paiement, le forfait et les éventuelles corrections papier avant de régulariser. Aucun débit automatique rétroactif.' });
+  }
   for (const p of payments.filter(p => !isExcludedFromFinancialReporting(p))) {
     const problems: ReconciliationProblem[] = [];
     if (!clients.has(p.clientId)) problems.push('client_reference');
