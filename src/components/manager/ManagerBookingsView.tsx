@@ -222,7 +222,7 @@ export function ManagerBookingsView({
   const handleSingleComplete = async (id: string) => {
     const result = await onCompleteAppointment(id, { silent: true });
     if (result.ok) {
-      showToast('Crédit déduit et statut de la séance mis à jour.', 'success', 'completed');
+      showToast('Présence validée. Un crédit déjà déduit à la réservation n’est pas débité une seconde fois.', 'success', 'completed');
     } else {
       showToast(result.error || 'Validation impossible.', 'error');
     }

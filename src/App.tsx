@@ -216,7 +216,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribeCenters = onSnapshot(collection(db, 'centers'), (snapshot) => {
       const list: Center[] = [];
-      snapshot.forEach(doc => list.push(doc.data() as Center));
+      snapshot.forEach(doc => list.push({ ...doc.data(), id: doc.id } as Center));
       const resolvedCenters = list.length > 0 ? list : INITIAL_CENTERS;
       setCenters(resolvedCenters);
       AQ8Database.saveCenters(resolvedCenters);
@@ -227,7 +227,7 @@ export default function App() {
 
     const unsubscribeServices = onSnapshot(collection(db, 'services'), (snapshot) => {
       const list: Service[] = [];
-      snapshot.forEach(doc => list.push(doc.data() as Service));
+      snapshot.forEach(doc => list.push({ ...doc.data(), id: doc.id } as Service));
       const resolvedServices = list.length > 0 ? list : INITIAL_SERVICES;
       setServices(resolvedServices);
       AQ8Database.saveServices(resolvedServices);
@@ -238,7 +238,7 @@ export default function App() {
 
     const unsubscribePackages = onSnapshot(collection(db, 'packages'), (snapshot) => {
       const list: Package[] = [];
-      snapshot.forEach(doc => list.push(doc.data() as Package));
+      snapshot.forEach(doc => list.push({ ...doc.data(), id: doc.id } as Package));
       const resolvedPackages = list.length > 0 ? list : INITIAL_PACKAGES;
       setPackages(resolvedPackages);
       AQ8Database.savePackages(resolvedPackages);

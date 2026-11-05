@@ -487,7 +487,7 @@ async function sendAppointmentEmail(db: Firestore, payload: Extract<CrmEmailNoti
       eyebrow: 'Séance validée',
       title: 'Votre séance AQ8 est bien validée.',
       intro: payload.type === 'appointment_completed' && typeof payload.sessionsRemaining === 'number'
-        ? `Un crédit a été déduit de votre forfait. Il vous reste ${payload.sessionsRemaining} séance(s).`
+        ? `Votre séance est validée. Le solde de votre forfait est de ${payload.sessionsRemaining} séance(s).`
         : 'Un crédit a été déduit de votre forfait.',
       subject: 'Séance AQ8 validée',
       note: undefined,

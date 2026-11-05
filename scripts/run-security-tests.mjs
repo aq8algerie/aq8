@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 const testFiles = [
   'src/lib/firestoreIsolation.test.ts',
   'src/lib/serverAccessIsolation.test.ts',
+  'scripts/session-booking.integration.test.ts',
 ];
 
 for (const testFile of testFiles) {

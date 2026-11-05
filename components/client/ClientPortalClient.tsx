@@ -1005,7 +1005,7 @@ export function ClientPortalClient() {
             return (
               <div className="space-y-3">
                 <h4 className="font-display text-xs font-black uppercase tracking-wider text-slate-700">
-                  Vos Abonnements & Forfaits Actifs ({filteredClientPackages.length})
+                  Vos abonnements et forfaits ({filteredClientPackages.length})
                 </h4>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {filteredClientPackages.map((pkg, idx) => (
@@ -1018,8 +1018,9 @@ export function ClientPortalClient() {
                     </div>
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                       <span>Séances restantes :</span>
-                      <span className="font-mono text-sm font-black text-[#0284c7]">{pkg.sessionsRemaining ?? pkg.totalSessions ?? "Disponible"} / {pkg.sessionsCount || pkg.totalSessions || 10}</span>
+                      <span className="font-mono text-sm font-black text-[#0284c7]">{pkg.status === 'cancelled' || pkg.status === 'expired' ? 0 : pkg.sessionsRemaining ?? 'À vérifier'} / {pkg.totalSessions ?? pkg.sessionsCount ?? '—'}</span>
                     </div>
+                    {pkg.technologyCredits && <p className="text-xs font-semibold text-sky-800">AQ8 : {pkg.status === 'cancelled' || pkg.status === 'expired' ? 0 : pkg.technologyCredits.aq8} · Wonder : {pkg.status === 'cancelled' || pkg.status === 'expired' ? 0 : pkg.technologyCredits.wonder}</p>}
                     </div>
                   ))}
                 </div>

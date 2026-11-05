@@ -41,7 +41,7 @@ export function validatePackageActivation({
     ? (center.services.includes('aq8') || center.services.includes('wonder'))
     : center.services.includes(packageDefinition.type);
 
-  const packageIsActive = isCustomOnCenter || (
+  const packageIsActive = (['center-1', 'center-2'].includes(centerId) && center.customActivePackages !== undefined) ? isInActiveList : isCustomOnCenter || (
     center.customActivePackages !== undefined
       ? isInActiveList
       : isCompatibleWithServices

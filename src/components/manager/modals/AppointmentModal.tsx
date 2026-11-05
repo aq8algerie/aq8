@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Search, ChevronDown, Check, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ClientSearchField } from './ClientSearchField';
 import { Appointment, Center, Client, Service } from '../../../types';
 import { getTodayDateString } from '../../../lib/centerManagerUtils';
 import { getBookingHoursForDate, getServiceTypeById, getSlotAvailability } from '../../../lib/bookingCapacityRules';
@@ -15,7 +15,7 @@ interface AppointmentModalProps {
   appointments: Appointment[];
   centerId: string;
   onClose: () => void;
-  onSubmit: (data: { clientId: string; serviceId: string; date: string; time: string; notes: string }) => void | Promise<void>;
+  onSubmit: (data: { clientId: string; serviceId: string; date: string; time: string; notes: string; appointmentId?: string }) => void | Promise<void>;
   initialDate?: string;
   initialTime?: string;
   initialServiceId?: string;
@@ -54,56 +54,12 @@ export function AppointmentModal({
   const [time, setTime] = useState(initialTime || '10:00');
   const [notes, setNotes] = useState('');
 
-  // États pour la recherche et le menu déroulant
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-
-  // Récupérer l'adhérent sélectionné
-  const selectedClient = useMemo(() => {
-    return clients.find(c => c.id === clientId) || null;
-  }, [clients, clientId]);
-
-  // Filtrer les adhérents par nom, prénom (commençant par la saisie) ou téléphone
-  const filteredClients = useMemo(() => {
-    const query = searchTerm.toLowerCase().trim();
-    if (!query) return clients;
-
-    // Si la recherche commence par un chiffre, on filtre par téléphone
-    if (/^\d/.test(query)) {
-      const cleanQuery = query.replace(/\s/g, '');
-      return clients.filter(c => {
-        const phone = c?.phone ? c.phone.toLowerCase().replace(/\s/g, '') : '';
-        return phone.includes(cleanQuery);
-      });
-    }
-
-    // Sinon, on filtre par nom/prénom (chaque mot saisi doit être le début d'un des mots du nom de l'adhérent)
-    const queryParts = query.split(/\s+/);
-    return clients.filter(c => {
-      const firstName = (c?.firstName || '').toLowerCase();
-      const lastName = (c?.lastName || '').toLowerCase();
-      const nameWords = `${firstName} ${lastName}`.split(/\s+/);
-      
-      return queryParts.every(part => 
-        nameWords.some(word => word.startsWith(part))
-      );
-    });
-  }, [clients, searchTerm]);
-
-  // Fermer la liste déroulante au clic en dehors
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const appointmentIdRef = useRef(`apt-${crypto.randomUUID()}`);
+  const submittingRef = useRef(false);
   useEffect(() => {
-    if (!isDropdownOpen) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('.client-search-select-container')) {
-        setIsDropdownOpen(false);
-      }
-    };
-    document.addEventListener('click', handleOutsideClick);
-    return () => {
-      document.removeEventListener('click', handleOutsideClick);
-    };
-  }, [isDropdownOpen]);
+    if (!filteredServices.some(s => s.id === serviceId)) setServiceId(filteredServices[0]?.id || '');
+  }, [filteredServices, serviceId]);
 
   const allowedHours = useMemo(() => getBookingHoursForDate(centerId, date, center), [centerId, date, center]);
   const selectedServiceType = useMemo(() => getServiceTypeById(filteredServices, serviceId), [filteredServices, serviceId]);
@@ -116,18 +72,22 @@ export function AppointmentModal({
     }
   }, [allowedHours, time]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientId || !serviceId || !date || !time) {
       return;
     }
-    onSubmit({
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    try { await onSubmit({
       clientId,
       serviceId,
       date,
       time,
       notes: notes.trim()
-    });
+      , appointmentId: appointmentIdRef.current
+    }); } catch { /* Parent displays the actionable error. */ } finally { submittingRef.current = false; setIsSubmitting(false); }
   };
 
   return (
@@ -137,93 +97,11 @@ export function AppointmentModal({
           <h4 className="font-bold text-slate-800 text-sm font-display">Planifier une séance</h4>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">✕</button>
         </div>
+        {['center-1', 'center-2'].includes(centerId) && <p className="mx-5 mt-4 rounded-xl bg-sky-50 p-3 text-xs text-sky-800">Une séance AQ8 ou Wonder sera déduite à la réservation. L’annulation par le centre restitue le crédit.</p>}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
-          <div className="space-y-1 relative client-search-select-container">
-            <label className="font-semibold text-slate-600 block">Choisir l'Adhérent *</label>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none flex justify-between items-center cursor-pointer text-slate-700 min-h-[34px]"
-              >
-                <span className="truncate">
-                  {selectedClient
-                    ? `${selectedClient.firstName} ${selectedClient.lastName} (${selectedClient.phone || 'Pas de numéro'})`
-                    : "-- Sélectionner un adhérent --"}
-                </span>
-                <ChevronDown className="h-4 w-4 text-slate-400 shrink-0 ml-1" />
-              </button>
-
-              {isDropdownOpen && (
-                <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-50 overflow-hidden">
-                  <div className="p-2 border-b border-slate-100 flex items-center gap-2 bg-slate-50">
-                    <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <input
-                      type="text"
-                      placeholder="Rechercher par nom ou téléphone..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full bg-transparent border-none outline-none text-xs focus:ring-0 focus:outline-none placeholder-slate-400"
-                      autoFocus
-                    />
-                    {searchTerm && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchTerm('')}
-                        className="text-slate-400 hover:text-slate-600"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-50">
-                    {filteredClients.length === 0 ? (
-                      <div className="p-3 text-slate-400 text-center">Aucun adhérent trouvé</div>
-                    ) : (
-                      filteredClients.map(c => {
-                        const isSelected = c.id === clientId;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              setClientId(c.id);
-                              setIsDropdownOpen(false);
-                              setSearchTerm('');
-                            }}
-                            className={`w-full text-left px-3 py-2 text-xs flex justify-between items-center transition-colors ${
-                              isSelected ? 'bg-[#0284c7]/10 text-[#0284c7] font-semibold' : 'hover:bg-slate-50 text-slate-700'
-                            }`}
-                          >
-                            <div className="truncate">
-                              <span className="font-medium">{c.firstName} {c.lastName}</span>
-                              {c.phone && <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">({c.phone})</span>}
-                            </div>
-                            {isSelected && <Check className="h-3.5 w-3.5 text-[#0284c7]" />}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Select natif masqué pour conserver la validation HTML5 standard */}
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="absolute opacity-0 pointer-events-none w-0 h-0"
-              required
-              tabIndex={-1}
-            >
-              <option value="">-- Sélectionner un adhérent --</option>
-              {clients.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.firstName} {c.lastName} ({c.phone})
-                </option>
-              ))}
-            </select>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-600 block">Choisir l'adhérente *</label>
+            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} />
           </div>
 
           <div className="space-y-1">
@@ -234,6 +112,7 @@ export function AppointmentModal({
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
               required
             >
+              {!filteredServices.length && <option value="">Aucune prestation disponible</option>}
               {filteredServices.map(s => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.duration} min)
@@ -299,10 +178,10 @@ export function AppointmentModal({
             </button>
             <button
               type="submit"
-              disabled={allowedHours.length === 0}
+              disabled={isSubmitting || !clientId || !serviceId || allowedHours.length === 0}
               className="px-4 py-2 bg-[#0284c7] hover:bg-[#0369a1] font-semibold text-white rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Planifier
+              {isSubmitting ? 'Réservation…' : 'Planifier'}
             </button>
           </div>
         </form>

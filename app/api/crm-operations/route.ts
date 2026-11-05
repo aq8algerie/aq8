@@ -20,6 +20,8 @@ import {
   validatePaymentRegistration,
 } from '@/src/lib/paymentRules';
 import { INITIAL_PACKAGES } from '@/src/mockData';
+import { mutateSessionBooking } from '@/src/lib/serverSessionBooking';
+import { initialTechnologyCredits, changeSessionCredit } from '@/src/lib/sessionCredits';
 import type {
   Appointment,
   Center,
@@ -47,6 +49,9 @@ type OperationPayload = {
   reason?: string;
   notes?: string;
   customSessionsCount?: number;
+  serviceId?: string;
+  dateTime?: string;
+  requestId?: string;
 };
 
 const PAYMENT_METHODS: Payment['method'][] = ['cash', 'card', 'ccp', 'cheque'];
@@ -106,6 +111,8 @@ async function getPackageDefinition(
   packageId: string,
   center?: Center,
 ): Promise<Package | undefined> {
+  const custom = center?.customPackages?.find(p => p.id === packageId);
+  if (custom) return custom;
   const packageSnapshot = await transaction.get(db.collection('packages').doc(packageId));
   if (packageSnapshot.exists) {
     const pkg = docData<Package>(packageSnapshot);
@@ -159,7 +166,7 @@ async function completeAppointment(
   const db = getAdminDb();
   const centerId = requiredText(payload.centerId, 'Centre', 80);
   const appointmentId = requiredText(payload.appointmentId, 'Réservation', 120);
-  const clientPackageId = payload.clientPackageId ? String(payload.clientPackageId).trim() : 'none';
+  let clientPackageId = payload.clientPackageId ? String(payload.clientPackageId).trim() : 'none';
   assertCenterAccess(actor, centerId);
 
   return db.runTransaction(async transaction => {
@@ -183,11 +190,13 @@ async function completeAppointment(
       };
     }
 
+    if (appointment.deductedCredits === 1 && appointment.completedWithClientPackageId) clientPackageId = appointment.completedWithClientPackageId;
     const clientPackageRef = clientPackageId && clientPackageId !== 'none'
       ? db.collection('client_packages').doc(clientPackageId)
       : null;
     const clientPackageSnapshot = clientPackageRef ? await transaction.get(clientPackageRef) : null;
     const clientPackage = clientPackageSnapshot ? docData<ClientPackage>(clientPackageSnapshot) : undefined;
+    if (appointment.deductedCredits === 1 && !clientPackage) throw new CrmAccessError('Le forfait débité est introuvable. Vérification du dossier nécessaire.', 409);
 
     const clientSnapshot = await transaction.get(db.collection('clients').doc(appointment.clientId));
     const serviceSnapshot = await transaction.get(db.collection('services').doc(appointment.serviceId));
@@ -221,6 +230,7 @@ async function completeAppointment(
       packageStatus = sessionsRemaining === 0 ? 'completed' : clientPackage.status;
 
       transaction.update(clientPackageRef, {
+        ...(!alreadyDeducted && service ? changeSessionCredit(clientPackage, service.type, -1) : {}),
         sessionsRemaining,
         status: packageStatus,
         updatedAt: completedAt,
@@ -309,6 +319,7 @@ async function assignPackage(
     }
 
     const finalSessionsCount = customSessionsCount ?? packageDefinition.sessionsCount;
+    if (['center-1', 'center-2'].includes(centerId) && !packageDefinition.isFlexible && finalSessionsCount !== packageDefinition.sessionsCount) throw new CrmAccessError('La composition de ce pack est fixe.', 400);
     const activatedAt = new Date().toISOString();
     const clientPackage: ClientPackage = {
       id: clientPackageId,
@@ -317,6 +328,7 @@ async function assignPackage(
       centerId,
       sessionsRemaining: finalSessionsCount,
       totalSessions: finalSessionsCount,
+      ...(['center-1', 'center-2'].includes(centerId) ? initialTechnologyCredits(packageDefinition, finalSessionsCount) : {}),
       purchaseDate,
       status: 'active',
       activatedAt,
@@ -439,6 +451,7 @@ async function recordPayment(
     }
 
     const finalSessionsCount = customSessionsCount ?? packageDefinition.sessionsCount;
+    if (['center-1', 'center-2'].includes(centerId) && !packageDefinition.isFlexible && finalSessionsCount !== packageDefinition.sessionsCount) throw new CrmAccessError('La composition de ce pack est fixe.', 400);
     const recordedAt = new Date().toISOString();
     const payment: Payment = {
       ...expectedPayment,
@@ -464,6 +477,7 @@ async function recordPayment(
         centerId,
         sessionsRemaining: finalSessionsCount,
         totalSessions: finalSessionsCount,
+        ...(['center-1', 'center-2'].includes(centerId) ? initialTechnologyCredits(packageDefinition, finalSessionsCount) : {}),
         purchaseDate: date,
         status: 'active',
         activatedAt: recordedAt,
@@ -599,6 +613,16 @@ export async function POST(request: Request) {
     let notification: CrmEmailNotificationPayload | null = null;
 
     switch (payload.action) {
+      case 'book_appointment':
+      case 'cancel_appointment':
+      case 'accept_booking_request':
+        result = await mutateSessionBooking(actor, payload);
+        if (result.created !== false) {
+          notification = payload.action === 'accept_booking_request'
+            ? { type: 'booking_request_accepted', centerId: payload.centerId!, requestId: payload.requestId!, appointmentId: payload.appointmentId! }
+            : { type: payload.action === 'cancel_appointment' ? 'appointment_cancelled' : 'appointment_booked', centerId: payload.centerId!, appointmentId: payload.appointmentId! };
+        }
+        break;
       case 'complete_appointment':
         result = await completeAppointment(actor, payload);
         if (result.created !== false) {

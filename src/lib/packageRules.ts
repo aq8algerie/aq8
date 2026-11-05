@@ -54,6 +54,7 @@ export function isPackageCompatibleWithService(
   packages: Package[]
 ): boolean {
   const packageDefinition = packages.find(pkg => pkg.id === clientPackage.packageId);
+  if (clientPackage.technologyCredits && clientPackage.technologyCredits[service.type] <= 0) return false;
   return Boolean(packageDefinition && (
     packageDefinition.type === 'mix' ||
     packageDefinition.type === service.type
@@ -126,14 +127,15 @@ export function validateSessionCompletion({
     }
 
     if (
-      clientPackage.status !== 'active' ||
+      (clientPackage.status !== 'active' && !(appointment.deductedCredits === 1 && clientPackage.status === 'completed')) ||
       !Number.isInteger(clientPackage.sessionsRemaining) ||
-      clientPackage.sessionsRemaining <= 0
+      clientPackage.sessionsRemaining < 0 ||
+      (clientPackage.sessionsRemaining <= 0 && appointment.deductedCredits !== 1)
     ) {
       return { valid: false, error: "Le forfait actif de cet adhérent ne contient plus de crédit." };
     }
 
-    if (isPackageExpired(clientPackage)) {
+    if (appointment.deductedCredits !== 1 && isPackageExpired(clientPackage)) {
       return { valid: false, error: "Le forfait actif de cet adhérent a expiré." };
     }
 

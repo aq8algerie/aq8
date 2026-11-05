@@ -114,9 +114,9 @@ export function DayScheduleView({
                             ) : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 font-bold">
-                            <span className="font-extrabold text-[#0284c7]">{srv?.name || 'Soin'}</span>
+                            <span className="font-extrabold text-[#0284c7]">{srv?.name || apt.serviceName || (apt.serviceType === 'aq8' ? 'AQ8' : apt.serviceType === 'wonder' ? 'Wonder' : 'Prestation à vérifier')}</span>
                             <span>•</span>
-                            <span className="font-mono text-slate-900">{apt.duration} min</span>
+                            <span className="font-mono text-slate-900">{apt.duration || srv?.duration ? `${apt.duration || srv?.duration} min` : 'Durée non renseignée'}</span>
                             {cl?.phone && (
                               <>
                                 <span>•</span>

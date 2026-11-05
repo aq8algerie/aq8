@@ -359,6 +359,47 @@ async function run() {
       assert.equal(JSON.stringify(body).includes('INTERNAL_SECRET'), false);
       assert.equal('pin' in body.client, false);
     });
+    await testCase('payment activation, reservation, attendance and cancellation keep exact credits through the API', async () => {
+      const offer = { id: 'api-target-offer', name: '8 AQ8 + 1 Wonder', type: 'mix', sessionsCount: 9, aq8Sessions: 8, wonderSessions: 1, price: 15000 };
+      await db.doc('centers/center-2').set({ status: 'active', services: ['aq8', 'wonder'], customPackages: [offer], customActivePackages: [offer.id], customActiveServices: ['api-target-aq8'], bookingCapacity: { aq8: 10, wonder: 10 }, bookingHours: { '1': [{ start: '09:00', end: '19:00' }] } });
+      await db.doc('clients/api-target-client').set({ centerId: 'center-2', firstName: 'Test', lastName: 'Cliente', status: 'active' });
+      await db.doc('services/api-target-aq8').set({ name: 'AQ8', type: 'aq8', duration: 20 });
+      const call = async (body: Record<string, unknown>) => {
+        const response = await mutateOperations(authenticatedRequest(superAdmin.token, { centerId: 'center-2', ...body }));
+        const data = await response.json(); assert.equal(response.status, 200, JSON.stringify(data)); return data;
+      };
+      await call({ action: 'record_payment', paymentId: 'api-target-payment', clientPackageId: 'api-target-pack', clientId: 'api-target-client', packageId: offer.id, amount: 15000,
+        method: 'cash', receiptNumber: 'TEST-TARGET-RECEIPT', date: new Date().toISOString().slice(0, 10), autoActivatePackage: true });
+      assert.deepEqual((await db.doc('client_packages/api-target-pack').get()).data()?.technologyCredits, { aq8: 8, wonder: 1 });
+      const booking = { action: 'book_appointment', clientId: 'api-target-client', serviceId: 'api-target-aq8', appointmentId: 'api-target-appointment', dateTime: '2026-11-09T10:00' };
+      await call(booking); await call(booking);
+      await call({ action: 'complete_appointment', appointmentId: booking.appointmentId, clientPackageId: 'none' });
+      await call({ action: 'complete_appointment', appointmentId: booking.appointmentId, clientPackageId: 'none' });
+      assert.equal((await db.doc('client_packages/api-target-pack').get()).data()?.sessionsRemaining, 8);
+      await call({ ...booking, appointmentId: 'api-target-cancelled', dateTime: '2026-11-09T11:00' });
+      await call({ action: 'cancel_appointment', appointmentId: 'api-target-cancelled' });
+      await call({ action: 'cancel_appointment', appointmentId: 'api-target-cancelled' });
+      assert.equal((await db.doc('client_packages/api-target-pack').get()).data()?.sessionsRemaining, 8);
+      const forbidden = await mutateOperations(authenticatedRequest(managerA.token, { ...booking, centerId: 'center-2', appointmentId: 'api-forbidden' }));
+      assert.equal(forbidden.status, 403);
+    });
+    await testCase('portal follows only a reciprocal confirmed merge to the canonical profile', async () => {
+      await db.doc('centers/center-2').set({ status: 'active', customPackages: [{ id: 'portal-canonical-offer', name: '8 AQ8 + 1 Wonder', type: 'mix' }] });
+      await db.doc('clients/portal-canonical').set({ email: 'canonical@security.test', centerId: 'center-2', status: 'active', firstName: 'Canonical',
+        mergedClientIds: ['portal-member'], mergedProfiles: { 'portal-member': { auditId: 'confirmed-portal-merge' } } });
+      await db.doc('clients/portal-member').update({ status: 'archived', mergedIntoClientId: 'portal-canonical', mergeAuditId: 'confirmed-portal-merge' });
+      await db.doc('client_packages/portal-canonical-package').set({ clientId: 'portal-canonical', centerId: 'center-2', packageId: 'portal-canonical-offer', sessionsRemaining: 9, totalSessions: 9, technologyCredits: { aq8: 8, wonder: 1 } });
+      const response = await readPortal(authenticatedRequest(verifiedToken));
+      const body = await response.json();
+      assert.equal(body.ok, true); assert.equal(body.client.id, 'portal-canonical');
+      assert.equal(body.clientPackages[0].packageName, '8 AQ8 + 1 Wonder');
+      assert.deepEqual(body.clientPackages[0].technologyCredits, { aq8: 8, wonder: 1 });
+      await db.doc('clients/portal-canonical').update({ mergedProfiles: {} });
+      assert.equal((await (await readPortal(authenticatedRequest(verifiedToken))).json()).ok, false);
+      await db.doc('clients/portal-member').set({ email: 'portal-member@security.test', centerId: 'center-a', status: 'active', firstName: 'Test', lastName: 'Adhérent' });
+      await db.doc('clients/portal-canonical').delete();
+      await db.doc('client_packages/portal-canonical-package').delete();
+    });
     await testCase('portal refuses ambiguous, suspended and revoked member access', async () => {
       await db.collection('clients').doc('portal-duplicate').set({ email: 'portal-member@security.test', centerId: 'center-b', status: 'active' });
       assert.equal((await readPortal(authenticatedRequest(verifiedToken))).status, 409);

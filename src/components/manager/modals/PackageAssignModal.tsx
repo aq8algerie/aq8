@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ClientSearchField } from './ClientSearchField';
 import { Client, Package } from '../../../types';
 
 interface PackageAssignModalProps {
@@ -17,6 +18,7 @@ interface PackageAssignModalProps {
     customSessionsCount?: number;
   }) => Promise<{ ok: boolean }>;
   initialClientId?: string;
+  fixedComposition?: boolean;
 }
 
 export function PackageAssignModal({
@@ -24,7 +26,8 @@ export function PackageAssignModal({
   packages,
   onClose,
   onSubmit,
-  initialClientId
+  initialClientId,
+  fixedComposition = false
 }: PackageAssignModalProps) {
   const [clientId, setClientId] = useState(initialClientId || '');
   const [packageId, setPackageId] = useState(packages[0]?.id || '');
@@ -33,6 +36,8 @@ export function PackageAssignModal({
   const clientPackageIdRef = useRef(`clipkg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => { if (!packages.some(p => p.id === packageId)) { setPackageId(packages[0]?.id || ''); setCustomSessionsCount(packages[0]?.sessionsCount || 1); } }, [packages, packageId]);
 
   const handlePackageChange = (newPkgId: string) => {
     setPackageId(newPkgId);
@@ -68,28 +73,15 @@ export function PackageAssignModal({
   };
   return (
     <div id="modal-package-assign" className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200">
+      <div className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-          <h4 className="font-bold text-slate-800 text-sm font-display">Ajouter un Paiement / Forfait Adhérent</h4>
+          <h4 className="font-bold text-slate-800 text-sm font-display">Activer un forfait</h4>
           <button type="button" onClick={onClose} disabled={isSubmitting} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-40">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Sélectionner l'Adhérent *</label>
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              required
-              disabled={!!initialClientId}
-            >
-              <option value="">-- Choisir un client --</option>
-              {clients.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.firstName} {c.lastName} ({c.phone})
-                </option>
-              ))}
-            </select>
+            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
           </div>
 
           <div className="space-y-1">
@@ -120,7 +112,7 @@ export function PackageAssignModal({
             <input
               type="number"
               min="1"
-              max="500"
+              max="500" readOnly={fixedComposition && !selectedPackage?.isFlexible}
               required
               value={customSessionsCount}
               onChange={(e) => setCustomSessionsCount(Math.max(1, parseInt(e.target.value) || 1))}
@@ -129,7 +121,7 @@ export function PackageAssignModal({
             <p className="text-[11px] text-slate-500">
               {selectedPackage?.isFlexible 
                 ? "💡 Forfait Séance Libre : ajustez librement le nombre de séances payées par le client (1, 2, 3...)."
-                : "Vous pouvez personnaliser le nombre de séances attribuées pour ce forfait."}
+                : fixedComposition ? "La composition de ce pack est fixe." : "Vous pouvez personnaliser le nombre de séances attribuées pour ce forfait."}
             </p>
           </div>
 
@@ -147,7 +139,7 @@ export function PackageAssignModal({
               disabled={isSubmitting}
               className="px-4 py-2 bg-[#0284c7] hover:bg-[#0369a1] font-semibold text-white rounded-xl cursor-pointer disabled:cursor-wait disabled:opacity-70"
             >
-              {isSubmitting ? 'Validation...' : "Ajouter le paiement & activer"}
+              {isSubmitting ? 'Validation...' : "Activer le forfait"}
             </button>
           </div>
         </form>

@@ -16,6 +16,7 @@ import { getTodayDateString } from '../../lib/centerManagerUtils';
 import { getBookingHoursForDate } from '../../lib/bookingCapacityRules';
 import { isBookedStatus } from '../../lib/managerPresentation';
 import { db } from '../../lib/firebase';
+import { runCrmOperation } from '../../lib/crmOperationsClient';
 import { notifyCrmEmail } from '../../lib/emailNotificationClient';
 import { ProfessionalToast, ProfessionalToastState, ToastAction, ToastType } from './ProfessionalToast';
 import { PendingBookingRequestsPanel } from './schedule/PendingBookingRequestsPanel';
@@ -212,7 +213,7 @@ export function ManagerScheduleView({
   const handleSingleComplete = async (id: string) => {
     const result = await onCompleteAppointment(id, { silent: true });
     if (result.ok) {
-      showToast('Crédit déduit et statut de la séance mis à jour.', 'success', 'completed');
+      showToast('Présence validée. Un crédit déjà déduit à la réservation n’est pas débité une seconde fois.', 'success', 'completed');
     } else {
       showToast(result.error || 'Validation impossible.', 'error');
     }
@@ -337,6 +338,15 @@ export function ManagerScheduleView({
         throw new Error('Aucune prestation CRM ne correspond à cette demande.');
       }
 
+      const phone = (v: string) => (v || '').replace(/\D/g, '').replace(/^213/, '0');
+      const candidates = clients.filter(c => c.centerId === centerId && c.status !== 'archived' && c.status !== 'suspended' && phone(c.phone) && phone(c.phone) === phone(req.phone));
+      if (['center-1', 'center-2'].includes(centerId)) {
+        if (candidates.length !== 1) throw new Error('Identifiez d’abord la cliente dans Adhérents et activez son forfait payé, puis acceptez cette demande. Aucun crédit ne sera créé automatiquement.');
+        await runCrmOperation({ action: 'accept_booking_request', requestId: req.id, centerId, appointmentId: `apt-${req.id}`,
+          clientId: candidates[0].id, serviceId: matchedService.id, dateTime: `${req.bookingDate}T${req.bookingTime}` });
+        showToast('Demande acceptée. Une séance déduite du forfait ; rendez-vous confirmé dans le planning.', 'success', 'booking-request');
+        return;
+      }
       const existingClient = clients.find(
         c => c.phone === req.phone && c.centerId === centerId
       );

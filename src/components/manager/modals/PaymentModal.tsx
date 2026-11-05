@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { ClientSearchField } from './ClientSearchField';
 import { Client, Package } from '../../../types';
 
 interface PaymentModalProps {
@@ -21,6 +22,7 @@ interface PaymentModalProps {
     customSessionsCount?: number;
   }) => Promise<{ ok: boolean }>;
   initialClientId?: string;
+  fixedComposition?: boolean;
 }
 
 export function PaymentModal({
@@ -28,13 +30,14 @@ export function PaymentModal({
   packages,
   onClose,
   onSubmit,
-  initialClientId
+  initialClientId,
+  fixedComposition = false
 }: PaymentModalProps) {
   const [clientId, setClientId] = useState(initialClientId || '');
   const [packageId, setPackageId] = useState(packages[0]?.id || '');
   const selectedPackage = packages.find(p => p.id === packageId);
   const [customSessionsCount, setCustomSessionsCount] = useState(selectedPackage?.sessionsCount || 1);
-  const [amount, setAmount] = useState((selectedPackage?.price || 3000) * (selectedPackage?.sessionsCount || 1));
+  const [amount, setAmount] = useState(selectedPackage?.price || 0);
   const [method, setMethod] = useState<'cash' | 'card' | 'ccp' | 'cheque'>('cash');
   const [receiptNumber, setReceiptNumber] = useState('');
   const [autoActivatePackage, setAutoActivatePackage] = useState(true);
@@ -45,6 +48,7 @@ export function PaymentModal({
   // Sync package price and session count when packageId changes
   useEffect(() => {
     const matched = packages.find(p => p.id === packageId);
+    if (!matched) { setPackageId(packages[0]?.id || ''); return; }
     if (matched) {
       const defaultCount = matched.sessionsCount || 1;
       setCustomSessionsCount(defaultCount);
@@ -94,26 +98,15 @@ export function PaymentModal({
   };
   return (
     <div id="modal-payment" className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200">
+      <div className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-          <h4 className="font-bold text-slate-800 text-sm font-display">Loguer un Encaissement Manuel</h4>
+          <h4 className="font-bold text-slate-800 text-sm font-display">Enregistrer un paiement</h4>
           <button type="button" onClick={onClose} disabled={isSubmitting} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-40">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Adhérent Payeur *</label>
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              required
-              disabled={!!initialClientId}
-            >
-              <option value="">-- Choisir le payeur --</option>
-              {clients.map(c => (
-                <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>
-              ))}
-            </select>
+            <ClientSearchField clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
           </div>
 
           <div className="space-y-1">
@@ -124,6 +117,7 @@ export function PaymentModal({
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
               required
             >
+              {!packages.length && <option value="">Aucun forfait disponible</option>}
               {packages.map(p => (
                 <option key={p.id} value={p.id}>{p.name} ({p.price.toLocaleString('fr-DZ')} DZD{p.isFlexible ? ' / séance' : ''})</option>
               ))}
@@ -143,6 +137,7 @@ export function PaymentModal({
               type="number"
               min="1"
               max="500"
+              readOnly={fixedComposition && !selectedPackage?.isFlexible}
               required
               value={customSessionsCount}
               onChange={(e) => handleSessionsChange(parseInt(e.target.value) || 1)}
@@ -151,7 +146,7 @@ export function PaymentModal({
             <p className="text-[11px] text-slate-500">
               {selectedPackage?.isFlexible 
                 ? "💡 Séance Libre : le client peut payer 1, 2, 3 séances ou plus. Le montant global s'ajuste automatiquement."
-                : "Ajustez le nombre de séances attribuées au client si nécessaire."}
+                : fixedComposition ? "La composition de ce pack est fixe. Une réservation utilise un crédit de la prestation choisie." : "Ajustez le nombre de séances si nécessaire."}
             </p>
           </div>
 
@@ -217,7 +212,7 @@ export function PaymentModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !clientId || !selectedPackage}
               className="px-4 py-2 bg-[#0284c7] hover:bg-[#0369a1] font-semibold text-white rounded-xl cursor-pointer disabled:cursor-wait disabled:opacity-70"
             >
               {isSubmitting ? 'Enregistrement sécurisé...' : 'Enregistrer le paiement'}

@@ -101,14 +101,14 @@ export function ManagerBookingSettingsPanel({
 }: ManagerBookingSettingsPanelProps) {
   const [capacity, setCapacity] = useState<CenterCapacity>(() => getCenterBookingCapacity(currentCenter.id, currentCenter));
   const [hours, setHours] = useState<WeeklyOpeningHours>(() => cloneWeeklyHours(getCenterWeeklyOpeningHours(currentCenter.id, currentCenter)));
-  const [sessionValidationMode, setSessionValidationMode] = useState<'auto' | 'manual'>(() => currentCenter.sessionValidationMode || 'auto');
+  const [sessionValidationMode, setSessionValidationMode] = useState<'auto' | 'manual'>(() => (['center-1', 'center-2'].includes(currentCenter.id) ? 'auto' : currentCenter.sessionValidationMode || 'auto'));
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState('');
 
   useEffect(() => {
     setCapacity(getCenterBookingCapacity(currentCenter.id, currentCenter));
     setHours(cloneWeeklyHours(getCenterWeeklyOpeningHours(currentCenter.id, currentCenter)));
-    setSessionValidationMode(currentCenter.sessionValidationMode || 'auto');
+    setSessionValidationMode((['center-1', 'center-2'].includes(currentCenter.id) ? 'auto' : currentCenter.sessionValidationMode || 'auto'));
     setLocalError('');
   }, [currentCenter]);
 
@@ -247,7 +247,7 @@ export function ManagerBookingSettingsPanel({
           <CheckCircle2 className="h-4 w-4 text-[#0284c7]" /> Mode de Validation & Déduction des Séances Adhérents
         </div>
         <p className="text-[11px] font-medium text-slate-500">
-          Définissez la règle appliquée lorsque vos adhérents réservent ou effectuent des séances dans votre centre.
+          La réservation déduit un crédit ; une annulation par le centre le restitue. À Ouled Fayet et Bir Khadem, ce fonctionnement est automatique.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <label
@@ -286,6 +286,7 @@ export function ManagerBookingSettingsPanel({
               type="radio"
               name="sessionValidationMode"
               value="manual"
+              disabled={['center-1', 'center-2'].includes(currentCenter.id)}
               checked={sessionValidationMode === 'manual'}
               onChange={() => setSessionValidationMode('manual')}
               className="mt-1 accent-[#0284c7]"

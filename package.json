@@ -30,7 +30,8 @@
     "sync:public-booking-slots": "node scripts/sync-public-booking-slots.mjs",
     "sync:public-booking-slots:execute": "node scripts/sync-public-booking-slots.mjs --execute",
     "expire:booking-requests": "node scripts/expire-booking-requests.mjs",
-    "expire:booking-requests:execute": "node scripts/expire-booking-requests.mjs --execute"
+    "expire:booking-requests:execute": "node scripts/expire-booking-requests.mjs --execute",
+    "test:booking": "tsx scripts/session-forms.test.tsx && tsx scripts/confirmed-center-pricing.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

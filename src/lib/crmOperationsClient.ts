@@ -1,6 +1,9 @@
 import { auth } from './firebase';
 
 export type CrmOperationAction =
+  | 'book_appointment'
+  | 'cancel_appointment'
+  | 'accept_booking_request'
   | 'complete_appointment'
   | 'assign_package'
   | 'record_payment'

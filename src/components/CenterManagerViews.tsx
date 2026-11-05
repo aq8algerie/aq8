@@ -72,11 +72,11 @@ export function CenterManagerViews({
   centers,
   clients,
   appointments,
-  packages,
+  packages: globalPackages,
   clientPackages,
   payments,
   measurements,
-  services,
+  services: globalServices,
   bookingRequests = [],
   onUpdateMeasurements,
   activeTab,
@@ -101,6 +101,10 @@ export function CenterManagerViews({
   userId: string;
   userName: string;
 }) {
+  // Resolve definitions for both active sales and previously purchased packages.
+  const catalogCenter = centers.find(c => c.id === centerId);
+  const packages = React.useMemo(() => [...new Map([...globalPackages, ...(catalogCenter?.customPackages || [])].map(p => [p.id, p])).values()], [globalPackages, catalogCenter?.customPackages]);
+  const services = React.useMemo(() => [...new Map([...globalServices, ...(catalogCenter?.customServices || [])].map(s => [s.id, s])).values()], [globalServices, catalogCenter?.customServices]);
   const [localActiveSubTab, setLocalActiveSubTab] = useState<SubTabId>('dashboard');
   const activeSubTab = activeTab || localActiveSubTab;
   const setActiveSubTab = (tabId: SubTabId) => {
@@ -471,7 +475,22 @@ export function CenterManagerViews({
     date: string;
     time: string;
     notes: string;
+    appointmentId?: string;
   }) => {
+    if (['center-1', 'center-2'].includes(centerId)) {
+      try {
+        const result = await runCrmOperation<{ sessionsRemaining: number }>({ action: 'book_appointment', centerId,
+          appointmentId: aptData.appointmentId || `apt-${crypto.randomUUID()}`, clientId: aptData.clientId, serviceId: aptData.serviceId,
+          dateTime: `${aptData.date}T${aptData.time}`, notes: aptData.notes });
+        setShowAptModal(false);
+        setAppointmentPreset(null);
+        triggerToast(`Rendez-vous réservé. Une séance déduite ; solde : ${result.sessionsRemaining}.`);
+      } catch (error) {
+        triggerToast(getErrorMessage(error, 'Réservation impossible.'), 'error');
+        throw error;
+      }
+      return;
+    }
     const clientObj = clients.find(c => c.id === aptData.clientId);
     const selectedService = services.find(s => s.id === aptData.serviceId);
     const dateTimeStr = `${aptData.date}T${aptData.time}`;
@@ -650,7 +669,7 @@ export function CenterManagerViews({
 
       if (!options.silent) {
         triggerToast(
-          activePkg ? 'Séance validée, crédit déduit et opération auditée.' : 'Séance validée (hors forfait) et opération auditée.',
+          apt.deductedCredits === 1 ? 'Présence validée. La séance était déjà déduite à la réservation : aucun nouveau débit.' : completion.clientPackageId !== 'none' ? 'Séance validée, crédit déduit et opération auditée.' : 'Séance validée (hors forfait) et opération auditée.',
           'success',
           'completed'
         );
@@ -675,6 +694,14 @@ export function CenterManagerViews({
 
     if (apt.centerId !== centerId) {
       return fail("Cette réservation n'appartient pas à votre centre.");
+    }
+
+    if (['center-1', 'center-2'].includes(centerId)) {
+      try {
+        await runCrmOperation({ action: 'cancel_appointment', centerId, appointmentId: apt.id });
+        if (!options.silent) triggerToast('Séance annulée. Le crédit précédemment déduit a été restitué une seule fois.');
+        return { ok: true };
+      } catch (error) { return fail(getErrorMessage(error, 'Annulation impossible.')); }
     }
 
     try {
@@ -716,6 +743,11 @@ export function CenterManagerViews({
 
   const handleUpdateAppointment = async (appointment: Appointment): Promise<CrmActionResult> => {
     const fail = (message: string): CrmActionResult => ({ ok: false, error: message });
+    const original = appointments.find(a => a.id === appointment.id);
+    if (['center-1', 'center-2'].includes(centerId) && original?.deductedCredits === 1 &&
+      (original.clientId !== appointment.clientId || original.serviceId !== appointment.serviceId)) {
+      return fail('Pour changer la cliente ou la prestation, annulez la réservation puis créez-en une nouvelle. Le crédit sera restitué avant la nouvelle déduction.');
+    }
 
     const selectedService = services.find(s => s.id === appointment.serviceId);
     const clientObj = clients.find(c => c.id === appointment.clientId);
@@ -1215,6 +1247,7 @@ export function CenterManagerViews({
 
       {showPackageAssignModal && (
         <PackageAssignModal
+          fixedComposition={['center-1', 'center-2'].includes(centerId)}
           clients={centerClients}
           packages={centerPackages}
           onClose={() => setShowPackageAssignModal(false)}
@@ -1225,6 +1258,7 @@ export function CenterManagerViews({
 
       {showPaymentModal && (
         <PaymentModal
+          fixedComposition={['center-1', 'center-2'].includes(centerId)}
           clients={centerClients}
           packages={centerPackages}
           onClose={() => setShowPaymentModal(false)}

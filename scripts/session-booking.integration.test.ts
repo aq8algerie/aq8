@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+process.env.FIREBASE_ADMIN_PROJECT_ID = 'demo-aq8-security';
+const { getAdminDb } = await import('../src/lib/serverFirebaseAdmin');
+const { mutateSessionBooking } = await import('../src/lib/serverSessionBooking');
+const { initialTechnologyCredits } = await import('../src/lib/sessionCredits');
+const { validateSessionCompletion } = await import('../src/lib/packageRules');
+const db = getAdminDb();
+const actor = { uid: 'test-manager', name: 'Manager', role: 'center_manager', centerId: 'center-2' } as any;
+const centerId = 'center-2', clientId = 'session-test-client';
+const pkg = { id: 'session-test-mix', name: '8 AQ8 + 1 Wonder', type: 'mix' as const, sessionsCount: 9, price: 15000, aq8Sessions: 8, wonderSessions: 1, description: '' };
+const batch = db.batch();
+batch.set(db.doc('centers/center-2'), { id: centerId, status: 'active', services: ['aq8', 'wonder'], customPackages: [pkg], customActiveServices: ['session-aq8', 'session-wonder'],
+  bookingCapacity: { aq8: 10, wonder: 10 }, bookingHours: { '0': [{ start: '09:00', end: '19:00' }], '1': [{ start: '09:00', end: '19:00' }], '2': [{ start: '09:00', end: '19:00' }], '3': [{ start: '09:00', end: '19:00' }], '4': [{ start: '09:00', end: '19:00' }], '5': [{ start: '09:00', end: '19:00' }], '6': [{ start: '09:00', end: '19:00' }] } });
+batch.set(db.doc(`clients/${clientId}`), { id: clientId, centerId, firstName: 'Cliente', lastName: 'Test', status: 'active', phone: '0555123456' });
+batch.set(db.doc('services/session-aq8'), { name: 'AQ8', type: 'aq8', duration: 20 });
+batch.set(db.doc('services/session-wonder'), { name: 'Wonder', type: 'wonder', duration: 25 });
+batch.set(db.doc('client_packages/session-test-pack'), { clientId, centerId, packageId: pkg.id, sessionsRemaining: 9, totalSessions: 9, purchaseDate: new Date().toISOString().slice(0, 10), status: 'active', ...initialTechnologyCredits(pkg, 9) });
+await batch.commit();
+const book = (id: string, serviceId = 'session-wonder', dateTime = '2026-11-09T10:00') => mutateSessionBooking(actor, { action: 'book_appointment', centerId, clientId, appointmentId: id, serviceId, dateTime });
+await book('session-book-1');
+assert.equal((await db.doc('client_packages/session-test-pack').get()).data()!.technologyCredits.wonder, 0);
+await book('session-book-1'); // same operation must never debit twice
+await assert.rejects(book('session-book-2', 'session-wonder', '2026-11-09T11:00'));
+assert.equal((await db.doc('appointments/session-book-2').get()).exists, false);
+await assert.rejects(mutateSessionBooking({ ...actor, centerId: 'center-1' }, { action: 'cancel_appointment', centerId, appointmentId: 'session-book-1' }));
+await mutateSessionBooking(actor, { action: 'cancel_appointment', centerId, appointmentId: 'session-book-1' });
+await mutateSessionBooking(actor, { action: 'cancel_appointment', centerId, appointmentId: 'session-book-1' });
+assert.equal((await db.doc('client_packages/session-test-pack').get()).data()!.sessionsRemaining, 9);
+const concurrent = await Promise.allSettled([book('session-race-1', 'session-wonder', '2026-11-09T12:00'), book('session-race-2', 'session-wonder', '2026-11-09T13:00')]);
+assert.equal(concurrent.filter(x => x.status === 'fulfilled').length, 1);
+assert.equal((await db.doc('client_packages/session-test-pack').get()).data()!.technologyCredits.wonder, 0);
+for (let i = 0; i < 8; i++) await book(`session-aq8-${i}`, 'session-aq8', `2026-11-${String(10 + i).padStart(2, '0')}T10:00`);
+const exhausted = (await db.doc('client_packages/session-test-pack').get()).data()!;
+assert.equal(exhausted.sessionsRemaining, 0); assert.equal(exhausted.status, 'completed');
+const finalAppointment = { ...(await db.doc('appointments/session-aq8-7').get()).data(), id: 'session-aq8-7' } as any;
+assert.equal(validateSessionCompletion({ appointment: finalAppointment, client: { id: clientId, centerId, status: 'active' } as any,
+  clientPackage: { ...exhausted, id: 'session-test-pack' } as any, packageDefinition: pkg,
+  service: { id: 'session-aq8', type: 'aq8' } as any, managerCenterId: centerId }).valid, true);
+await assert.rejects(book('session-after-zero', 'session-aq8', '2026-11-20T10:00'));
+await mutateSessionBooking(actor, { action: 'cancel_appointment', centerId, appointmentId: 'session-aq8-7' });
+await db.doc('booking_requests/session-public').set({ centerId, firstName: 'Cliente', lastName: 'Test', phone: '0555123456', service: 'aq8', bookingDate: '2026-11-20', bookingTime: '11:00', status: 'pending' });
+const approval = { action: 'accept_booking_request', centerId, clientId, appointmentId: 'session-public-approved', serviceId: 'session-aq8', dateTime: '2026-11-20T11:00', requestId: 'session-public' };
+await mutateSessionBooking(actor, approval);
+await mutateSessionBooking(actor, approval);
+assert.equal((await db.doc('booking_requests/session-public').get()).data()!.status, 'accepted');
+assert.equal((await db.doc('client_packages/session-test-pack').get()).data()!.sessionsRemaining, 0);
+await db.doc('booking_requests/session-unpaid').set({ centerId, firstName: 'Cliente', lastName: 'Test', phone: '0555123456', service: 'aq8', bookingDate: '2026-11-20', bookingTime: '12:00', status: 'pending' });
+await assert.rejects(mutateSessionBooking(actor, { ...approval, appointmentId: 'session-unpaid-approved', requestId: 'session-unpaid', dateTime: '2026-11-20T12:00' }));
+assert.equal((await db.doc('booking_requests/session-unpaid').get()).data()!.status, 'pending');
+console.log('ok - réservation atomique, quotas séparés, concurrence, solde zéro, annulation idempotente et isolation');
+await db.terminate();
+process.exit(0);

@@ -66,6 +66,17 @@ export async function POST(request: Request) {
     const allMatchingClients = clientsSnap.docs.map(doc => ({ ...doc.data() as any, id: doc.id }));
     const activeClients = allMatchingClients.filter((cli: any) => !cli.status || cli.status === 'active');
 
+    // A verified login on an archived merged profile may resolve only through
+    // the reciprocal, audited identity link; never match a name or phone.
+    for (const source of allMatchingClients.filter((cli: any) => cli.status === 'archived' && cli.mergedIntoClientId && cli.mergeAuditId)) {
+      const targetDoc = await db.collection('clients').doc(source.mergedIntoClientId).get();
+      const target = targetDoc.exists ? { ...targetDoc.data(), id: targetDoc.id } as any : null;
+      if (target && ['center-1', 'center-2'].includes(target.centerId) && (!target.status || target.status === 'active') &&
+        !target.mergedIntoClientId && target.mergedClientIds?.includes(source.id) &&
+        target.mergedProfiles?.[source.id]?.auditId === source.mergeAuditId &&
+        !activeClients.some((c: any) => c.id === target.id)) activeClients.push(target);
+    }
+
     if (activeClients.length === 0) {
       return NextResponse.json(
         { ok: false, client: null, error: 'Votre profil adhérent a été archivé. Veuillez contacter votre centre.' },
@@ -110,8 +121,15 @@ export async function POST(request: Request) {
       .sort((a: any, b: any) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
 
     // 5. Fetch client packages
+    const catalog = await db.collection('packages').get();
+    const packageDefinitions = new Map(catalog.docs.map(d => [d.id, d.data()]));
+    for (const pkg of center.data()?.customPackages || []) packageDefinitions.set(pkg.id, pkg);
     const clientPackages = pkgSnap.docs.filter(ownCenter)
-      .map(doc => publicRecord(doc, ['clientId', 'centerId', 'packageId', 'name', 'packageName', 'sessionsRemaining', 'totalSessions', 'sessionsCount', 'purchaseDate', 'createdAt', 'activatedAt', 'status']))
+      .map(doc => {
+        const record = publicRecord(doc, ['clientId', 'centerId', 'packageId', 'name', 'packageName', 'sessionsRemaining', 'technologyCredits', 'totalSessions', 'sessionsCount', 'purchaseDate', 'createdAt', 'activatedAt', 'status']) as any;
+        const definition = packageDefinitions.get(record.packageId);
+        return { ...record, packageName: record.packageName || definition?.name || 'Forfait', type: definition?.type };
+      })
       .sort((a: any, b: any) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
     // 6. Calculate Gamification Stats

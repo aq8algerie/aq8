@@ -187,6 +187,7 @@ export interface ClientPackage {
   packageId: string;
   centerId: string;
   sessionsRemaining: number;
+  technologyCredits?: { aq8: number; wonder: number };
   totalSessions: number;
   purchaseDate: string;
   status: 'active' | 'completed' | 'expired' | 'cancelled';

@@ -87,6 +87,7 @@ export function ActivePackageCard({
                   </div>
 
                   {/* Visual progress bar */}
+                  {cp.technologyCredits && <p className="text-xs font-semibold text-sky-800">AQ8 : {expired || isCancelled ? 0 : cp.technologyCredits.aq8} · Wonder : {expired || isCancelled ? 0 : cp.technologyCredits.wonder}</p>}
                   <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                     <div 
                       style={{ width: `${(sessionsRemaining / (totalSessions || 1)) * 100}%` }} 

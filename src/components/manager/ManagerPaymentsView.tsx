@@ -130,7 +130,7 @@ export function ManagerPaymentsView({
   const centerAppointments = useMemo(() => appointments.filter(a => a.centerId === centerId && !isHistoricalRecord(a)), [appointments, centerId]);
 
   // Center Validation Mode
-  const validationMode = currentCenter.sessionValidationMode || 'auto';
+  const validationMode = ['center-1', 'center-2'].includes(currentCenter.id) ? 'auto' : currentCenter.sessionValidationMode || 'auto';
 
   const clientBalanceRows = useMemo(() => buildClientBalances({ centerId, clients: centerClients,
     clientPackages: centerClientPackages, payments: centerPayments, appointments: centerAppointments, now: balanceAsOf,
