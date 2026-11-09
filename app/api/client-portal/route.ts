@@ -114,7 +114,7 @@ export async function POST(request: Request) {
 
     // 3. Fetch measurements
     const measurements = measSnap.docs.filter(ownCenter)
-      .map(doc => publicRecord(doc, ['clientId', 'centerId', 'date', 'createdAt', 'weight', 'bodyFat', 'muscleMass', 'chest', 'waist', 'hips', 'thighs']))
+      .map(doc => publicRecord(doc, ['clientId', 'centerId', 'date', 'createdAt', 'weight', 'bodyFat', 'muscleMass', 'chest', 'waist', 'hips', 'thighs', 'leftArm', 'navel', 'lowerAbdomen', 'thighHigh', 'thighMid']))
       .sort((a: any, b: any) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
 
     // 4. Fetch payments

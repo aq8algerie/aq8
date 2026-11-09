@@ -40,7 +40,7 @@ import { ClientModal } from './manager/modals/ClientModal';
 import { AppointmentModal } from './manager/modals/AppointmentModal';
 import { PackageAssignModal } from './manager/modals/PackageAssignModal';
 import { PaymentModal } from './manager/modals/PaymentModal';
-import { MeasurementModal } from './manager/modals/MeasurementModal';
+import { MeasurementModal, type MeasurementEntry } from './manager/modals/MeasurementModal';
 import { CancelPackageModal } from './manager/modals/CancelPackageModal';
 
 // Utilities & Business rules
@@ -79,7 +79,6 @@ export function CenterManagerViews({
   measurements,
   services: globalServices,
   bookingRequests = [],
-  onUpdateMeasurements,
   activeTab,
   onTabChange,
   userId,
@@ -96,7 +95,6 @@ export function CenterManagerViews({
   measurements: Measurement[];
   services: Service[];
   bookingRequests?: BookingRequest[];
-  onUpdateMeasurements: (measurements: Measurement[]) => void;
   activeTab?: SubTabId;
   onTabChange?: (tab: SubTabId) => void;
   userId: string;
@@ -141,6 +139,7 @@ export function CenterManagerViews({
   const [pkgAssignClientId, setPkgAssignClientId] = useState<string>('');
   const [payClientId, setPayClientId] = useState<string>('');
   const [measClientId, setMeasClientId] = useState<string>('');
+  const [savedMeasurement, setSavedMeasurement] = useState<Measurement | null>(null);
 
   // Professional toast feedback
   const [feedback, setFeedback] = useState<ProfessionalToastState | null>(null);
@@ -917,43 +916,32 @@ export function CenterManagerViews({
     }
   };
   // 7. Measurement logging
-  const handleMeasurementSubmit = (measData: {
-    clientId: string;
-    weight: number;
-    bodyFat?: number;
-    muscleMass?: number;
-    chest?: number;
-    waist?: number;
-    hips?: number;
-    thighs?: number;
-  }) => {
+  const handleMeasurementSubmit = async (values: MeasurementEntry) => {
+    const client = centerActiveClients.find(item => item.id === values.clientId);
+    if (!client) throw new Error('Cliente indisponible dans ce centre.');
+
     const newMeas: Measurement = {
-      id: `meas-${Date.now()}`,
-      clientId: measData.clientId,
-      centerId: centerId,
+      ...values,
+      id: `meas-${crypto.randomUUID()}`,
+      centerId,
       date: getTodayDateString(),
-      weight: measData.weight,
-      bodyFat: measData.bodyFat,
-      muscleMass: measData.muscleMass,
-      chest: measData.chest,
-      waist: measData.waist,
-      hips: measData.hips,
-      thighs: measData.thighs,
-      loggedBy: 'Manager Centre'
+      createdAt: new Date().toISOString(),
+      loggedBy: userName || 'Manager Centre',
     };
+    await saveDocument(db, 'measurements', newMeas.id, newMeas);
 
-    onUpdateMeasurements([...measurements, newMeas]);
-
-    const cl = clients.find(c => c.id === measData.clientId);
     logCrmAction(userId, userName, 'center_manager', {
       action: 'RECORD_MEASUREMENTS',
-      details: `Enregistrement des mensurations (Poids : ${measData.weight} kg) pour le client : ${cl ? `${cl.firstName} ${cl.lastName}` : measData.clientId}`,
+      details: `Enregistrement des mensurations (Poids : ${values.weight} kg) pour ${client.firstName} ${client.lastName}`,
       targetId: newMeas.id,
       targetType: 'measurement',
       centerId,
       centerName: currentCenter?.name
     });
 
+    setSavedMeasurement(newMeas);
+    setSelectedClientId(client.id);
+    setMeasClientId('');
     setShowMeasurementModal(false);
     triggerToast('Mensurations enregistrées avec succès !');
   };
@@ -1075,6 +1063,8 @@ export function CenterManagerViews({
         {activeClient ? (
           /* Client Fiche (Bio Profile Detail) overrides typical tabs when active */
             <ClientProfileView
+              key={savedMeasurement?.clientId === activeClient.id ? savedMeasurement.id : activeClient.id}
+              initialTab={savedMeasurement?.clientId === activeClient.id ? 'measurements' : 'profile'}
               centerId={centerId}
               canReadFinances={canReadFinances}
               client={activeClient}
@@ -1082,8 +1072,9 @@ export function CenterManagerViews({
               services={centerServices}
               clientPackages={clientPackages}
               packages={centerPackages}
-              measurements={measurements}
-              onBack={() => setSelectedClientId(null)}
+              measurements={savedMeasurement && savedMeasurement.centerId === centerId && !measurements.some(item => item.id === savedMeasurement.id)
+                ? [...measurements, savedMeasurement] : measurements}
+              onBack={() => { setSavedMeasurement(null); setSelectedClientId(null); }}
               onAssignPackage={() => {
                 setPkgAssignClientId(activeClient.id);
                 setShowPackageAssignModal(true);
@@ -1125,7 +1116,7 @@ export function CenterManagerViews({
                 onRegisterClientClick={openCreateClientModal}
                 onBookAppointmentClick={() => setShowAptModal(true)}
                 onLogPaymentClick={() => setShowPaymentModal(true)}
-                onLogMeasurementsClick={() => setShowMeasurementModal(true)}
+                onLogMeasurementsClick={() => { setMeasClientId(''); setShowMeasurementModal(true); }}
               />
             )}
 
@@ -1277,8 +1268,8 @@ export function CenterManagerViews({
 
       {showMeasurementModal && (
         <MeasurementModal
-          clients={centerClients}
-          onClose={() => setShowMeasurementModal(false)}
+          clients={centerActiveClients}
+          onClose={() => { setMeasClientId(''); setShowMeasurementModal(false); }}
           onSubmit={handleMeasurementSubmit}
           initialClientId={measClientId || undefined}
         />

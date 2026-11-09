@@ -2,7 +2,7 @@ import React from 'react';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Event', 'KeyboardEvent', 'MutationObserver']) {
+for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Event', 'KeyboardEvent', 'MutationObserver', 'FormData']) {
   Object.defineProperty(globalThis, key, { value: key === 'window' ? dom.window : (dom.window as any)[key], configurable: true });
 }
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
@@ -48,6 +48,26 @@ await waitFor(() => assert.equal((screen.getByLabelText('Prestation *') as HTMLS
 await user.type(screen.getByRole('combobox', { name: 'Rechercher une cliente par nom ou téléphone' }), '0555000');
 await user.keyboard('{Enter}');
 assert((screen.getByRole('combobox', { name: 'Rechercher une cliente par nom ou téléphone' }) as HTMLInputElement).value.includes('Mériem'));
-cleanup(); dom.window.close();
+cleanup();
 console.log('ok - interactions réelles des formulaires : recherche, sélection, hydratation et conservation du montant');
+const { MeasurementModal } = await import('../src/components/manager/modals/MeasurementModal');
+const measurementSubmissions: unknown[] = [];
+render(<MeasurementModal clients={clients} onClose={() => {}} onSubmit={async values => {
+  measurementSubmissions.push(values);
+  if (measurementSubmissions.length === 1) throw new Error('Write failed');
+}} />);
+await user.type(screen.getByRole('combobox'), 'mer');
+await user.click(screen.getByRole('option', { name: /Mériem/ }));
+await user.type(screen.getByLabelText(/Poids/), '68.5');
+await user.type(screen.getByLabelText(/bras gauche/), '32.25');
+await user.type(screen.getByLabelText(/nombril/), '89');
+await user.type(screen.getByLabelText(/fessier/), '101.5');
+await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+assert.match((await screen.findByRole('alert')).textContent || '', /Impossible/);
+assert.equal((screen.getByLabelText(/bras gauche/) as HTMLInputElement).value, '32.25');
+await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+assert.deepEqual(measurementSubmissions, Array(2).fill({ clientId: 'demo', weight: 68.5, leftArm: 32.25, navel: 89, hips: 101.5 }));
+cleanup();
+dom.window.close();
+console.log('ok - recherche et saisie des mensurations, erreur et reprise sans perte de saisie');
 process.exit(0);

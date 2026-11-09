@@ -267,6 +267,7 @@ export interface Measurement {
     sourceSha256: string;
     sourcePage: number;
   };
+  createdAt?: string;
   loggedBy: string; // manager name or ID
 }
 

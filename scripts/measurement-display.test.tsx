@@ -2,6 +2,7 @@ import React from 'react';
 import { strict as assert } from 'node:assert';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MeasurementDetails } from '../src/components/manager/cards/MeasurementDetails';
+import { MeasurementComparison } from '../src/components/manager/cards/MeasurementComparison';
 import { MeasurementHistory } from '../src/components/manager/cards/MeasurementHistory';
 import { ManagerMeasurementsView } from '../src/components/manager/ManagerMeasurementsView';
 import { HistoricalMemberships } from '../src/components/manager/cards/HistoricalMemberships';
@@ -34,3 +35,15 @@ assert(!archive.includes('<button'),'Historical memberships must not offer activ
 assert.equal(renderToStaticMarkup(<HistoricalMemberships client={{...client,centerId:'center-b'}} />),'');
 assert.equal(renderToStaticMarkup(<HistoricalMemberships client={{...client,id:'client-b'}} />),'');
 console.log('Historical memberships: inactive archive, dates, no activation actions and client/center isolation OK.');
+
+const comparison = renderToStaticMarkup(<MeasurementComparison measurements={[
+  { ...measurement, date: '2026-10-02', leftArm: 99, hips: 120 },
+  { ...measurement, id: 'october-last', date: '2026-10-23', leftArm: 36, hips: 104 },
+  { ...measurement, id: 'november', date: '2026-11-07', leftArm: 34.5, hips: 101, navel: undefined },
+]} />);
+assert.match(comparison, /23\/10\/2026/);
+assert.match(comparison, /7\/11\/2026|07\/11\/2026/);
+assert.match(comparison, /-1,5 cm/);
+assert.match(comparison, /-3 cm/);
+assert.doesNotMatch(comparison, /99 cm|NaN/);
+assert.match(comparison, /Nombril<\/th><td[^>]*>112 cm<\/td><td[^>]*>—<\/td><td[^>]*>—<\/td>/);

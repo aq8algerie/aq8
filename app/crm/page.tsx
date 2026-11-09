@@ -317,9 +317,6 @@ export default function CrmPage() {
   const updatePayments = (newPayments: Payment[]) => {
     syncCollection("payments", newPayments, payments);
   };
-  const updateMeasurements = (newMeas: Measurement[]) => {
-    syncCollection("measurements", newMeas, measurements);
-  };
   const updateSettings = (newSettings: GeneralSettings) => {
     saveDocument(db, "settings", "general", newSettings).catch(error => {
       console.error("Failed to update settings in Firestore:", error);
@@ -571,7 +568,6 @@ export default function CrmPage() {
               measurements={measurements}
               services={services}
               bookingRequests={bookingRequests}
-              onUpdateMeasurements={updateMeasurements}
               activeTab={crmCenterManagerTab}
               onTabChange={setCrmCenterManagerTab}
               userId={auth.currentUser?.uid || ""}

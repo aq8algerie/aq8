@@ -390,6 +390,19 @@ async function run() {
       }));
     });
 
+    await testCase('arm and navel are optional bounded numbers on measurement writes', async () => {
+      const id = 'measurement-anatomy';
+      const ref = doc(managerADb, 'measurements', id);
+      const record = { id, clientId: 'client-a', centerId: 'center-a', date: '2026-11-09', weight: 70,
+        hips: 101.5, leftArm: 32.25, navel: 88.5, loggedBy: 'Manager A' };
+      await assertFails(setDoc(ref, { ...record, leftArm: '32.25' }));
+      await assertFails(setDoc(ref, { ...record, navel: 401 }));
+      await assertSucceeds(setDoc(ref, record));
+      assert.equal((await getDoc(ref)).data()?.leftArm, 32.25);
+      await assertFails(updateDoc(ref, { navel: -1 }));
+      await assertFails(getDoc(doc(managerBDb, 'measurements', id)));
+    });
+
     await testCase('booking decisions cannot point to another center', async () => {
       await assertFails(updateDoc(doc(managerADb, 'booking_requests', 'request-a'), {
         status: 'accepted',

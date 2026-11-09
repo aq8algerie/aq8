@@ -1,5 +1,6 @@
 "use client";
 
+import { MeasurementComparison } from '@/src/components/manager/cards/MeasurementComparison';
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -913,6 +914,8 @@ export function ClientPortalClient() {
             </h3>
           </div>
 
+          <MeasurementComparison measurements={measurements} />
+
           {measurements.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center space-y-3">
               <Scale className="mx-auto h-10 w-10 text-slate-400" />
@@ -947,7 +950,7 @@ export function ClientPortalClient() {
                     )}
                     {m.hips && (
                       <div className="rounded-xl bg-slate-50 p-2.5">
-                        <span className="block text-[10px] text-slate-400 uppercase">Tour d'anches</span>
+                        <span className="block text-[10px] text-slate-400 uppercase">Fessier (hanches)</span>
                         <span className="block text-slate-800 font-bold mt-0.5">{m.hips} cm</span>
                       </div>
                     )}

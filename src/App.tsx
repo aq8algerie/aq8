@@ -499,12 +499,6 @@ export default function App() {
     syncCollection('payments', newPayments, payments);
   };
 
-  const updateMeasurements = (newMeas: Measurement[]) => {
-    setMeasurements(newMeas);
-    AQ8Database.saveMeasurements(newMeas);
-    syncCollection('measurements', newMeas, measurements);
-  };
-
   const updateSettings = (newSettings: GeneralSettings) => {
     setSettings(newSettings);
     AQ8Database.saveSettings(newSettings);
@@ -1008,7 +1002,6 @@ export default function App() {
                   measurements={measurements}
                   services={services}
                   bookingRequests={bookingRequests}
-                  onUpdateMeasurements={updateMeasurements}
                   activeTab={crmCenterManagerTab}
                   onTabChange={setCrmCenterManagerTab}
                   userId={auth.currentUser?.uid || ""}

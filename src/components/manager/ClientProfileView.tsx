@@ -26,6 +26,7 @@ import {
 import { Client, Appointment, Service, ClientPackage, Package, Measurement } from '../../types';
 import { ActivePackageCard } from './cards/ActivePackageCard';
 import { MeasurementChart } from './cards/MeasurementChart';
+import { MeasurementComparison } from './cards/MeasurementComparison';
 import { MeasurementHistory } from './cards/MeasurementHistory';
 import { HistoricalMemberships } from './cards/HistoricalMemberships';
 import { formatDateTime } from '../../lib/centerManagerUtils';
@@ -46,6 +47,7 @@ interface ClientProfileViewProps {
   clientPackages: ClientPackage[];
   packages: Package[];
   measurements: Measurement[];
+  initialTab?: 'profile' | 'measurements';
   onBack: () => void;
   onAssignPackage: () => void;
   onLogMeasurement: () => void;
@@ -61,6 +63,7 @@ export function ClientProfileView({
   clientPackages,
   packages,
   measurements,
+  initialTab = 'profile',
   onBack,
   onAssignPackage,
   onLogMeasurement,
@@ -70,7 +73,8 @@ export function ClientProfileView({
   const clientApts = appointments.filter(a => a.clientId === client.id);
   const clientPkgs = clientPackages.filter(cp => cp.clientId === client.id);
   const clientMeas = (measurements || []).filter(m =>
-    m && m.clientId && String(m.clientId).trim().toLowerCase() === String(client.id).trim().toLowerCase()
+    m && m.centerId === (centerId || client.centerId) && m.clientId &&
+    m.clientId.trim().toLowerCase() === client.id.trim().toLowerCase()
   );
 
   // Calculate Gamification Stats for CRM Manager
@@ -88,7 +92,7 @@ export function ClientProfileView({
   const age = calculateAge(client.dob);
   const isSuspended = client.status === 'suspended';
 
-  const [activeProfileTab, setActiveProfileTab] = React.useState<'profile' | 'measurements' | 'packages' | 'history' | 'timeline'>('profile');
+  const [activeProfileTab, setActiveProfileTab] = React.useState<'profile' | 'measurements' | 'packages' | 'history' | 'timeline'>(initialTab);
 
   // Stats calculation
   const completedSessionsCount = clientApts.filter(a => a.status === 'completed').length;
@@ -525,6 +529,7 @@ export function ClientProfileView({
                     );
                   })()}
 
+                  <MeasurementComparison measurements={clientMeas} />
                   <MeasurementHistory measurements={clientMeas} />
                 </div>
               ) : (

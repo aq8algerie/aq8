@@ -1,179 +1,119 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+import React, { useRef, useState } from 'react';
+import type { Client, Measurement } from '../../../types';
+import { ClientSearchField } from './ClientSearchField';
 
-import React, { useState } from 'react';
-import { Client } from '../../../types';
+export type MeasurementEntry = Pick<Measurement, 'clientId' | 'weight' | 'bodyFat' | 'muscleMass' |
+  'chest' | 'waist' | 'hips' | 'thighs' | 'leftArm' | 'navel'>;
 
 interface MeasurementModalProps {
   clients: Client[];
   onClose: () => void;
-  onSubmit: (data: {
-    clientId: string;
-    weight: number;
-    bodyFat?: number;
-    muscleMass?: number;
-    chest?: number;
-    waist?: number;
-    hips?: number;
-    thighs?: number;
-  }) => void;
+  onSubmit: (data: MeasurementEntry) => Promise<void>;
   initialClientId?: string;
 }
 
-export function MeasurementModal({
-  clients,
-  onClose,
-  onSubmit,
-  initialClientId
-}: MeasurementModalProps) {
+const composition = [
+  { key: 'weight', label: 'Poids (kg)', max: 500, placeholder: '70' },
+  { key: 'bodyFat', label: 'Masse grasse (%)', max: 100, placeholder: '22' },
+  { key: 'muscleMass', label: 'Masse musculaire (%)', max: 100, placeholder: '35' },
+] as const;
+
+const anatomy = [
+  { key: 'chest', label: 'Tour de poitrine', placeholder: '95' },
+  { key: 'waist', label: 'Tour de taille', placeholder: '78' },
+  { key: 'hips', label: 'Tour de fessier (hanches)', placeholder: '102' },
+  { key: 'thighs', label: 'Tour de cuisses', placeholder: '58' },
+  { key: 'leftArm', label: 'Tour du bras gauche', placeholder: '32' },
+  { key: 'navel', label: 'Tour au nombril', placeholder: '86' },
+] as const;
+
+export function MeasurementModal({ clients, onClose, onSubmit, initialClientId }: MeasurementModalProps) {
   const [clientId, setClientId] = useState(initialClientId || '');
-  const [weight, setWeight] = useState(70);
-  const [bodyFat, setBodyFat] = useState<number | ''>('');
-  const [muscleMass, setMuscleMass] = useState<number | ''>('');
-  const [chest, setChest] = useState<number | ''>('');
-  const [waist, setWaist] = useState<number | ''>('');
-  const [hips, setHips] = useState<number | ''>('');
-  const [thighs, setThighs] = useState<number | ''>('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientId || weight <= 0) return;
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    if (!clients.some(client => client.id === clientId && client.status !== 'archived' && client.status !== 'suspended')) {
+      setError('Sélectionnez une cliente dans les résultats.');
+      return;
+    }
 
-    onSubmit({
-      clientId,
-      weight,
-      bodyFat: bodyFat === '' ? undefined : bodyFat,
-      muscleMass: muscleMass === '' ? undefined : muscleMass,
-      chest: chest === '' ? undefined : chest,
-      waist: waist === '' ? undefined : waist,
-      hips: hips === '' ? undefined : hips,
-      thighs: thighs === '' ? undefined : thighs
-    });
-  };
+    const form = new FormData(event.currentTarget);
+    const weight = Number(form.get('weight'));
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 500) {
+      setError('Saisissez un poids valide.');
+      return;
+    }
+    const values: MeasurementEntry = { clientId, weight };
+    for (const field of [...composition.slice(1), ...anatomy]) {
+      if (field.key === 'weight') continue;
+      const raw = form.get(field.key);
+      if (raw === '' || raw === null) continue;
+      const value = Number(raw);
+      const min = 'max' in field ? 0 : 0.01;
+      const max = 'max' in field ? field.max : 400;
+      if (!Number.isFinite(value) || value < min || value > max) {
+        setError(`Vérifiez la valeur « ${field.label} ».`);
+        return;
+      }
+      values[field.key] = value;
+    }
 
+    inFlight.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await onSubmit(values);
+    } catch {
+      setError('Impossible d’enregistrer le relevé. Vérifiez votre connexion ou vos droits, puis réessayez.');
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+
+  const inputClass = 'w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base sm:text-sm';
   return (
-    <div id="modal-measurement" className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
-        <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
-          <h4 className="font-bold text-slate-800 text-sm font-display">Saisie des Mensurations Adhérent</h4>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer">✕</button>
+    <div id="modal-measurement" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="measurement-title" className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 p-5">
+          <h4 id="measurement-title" className="font-display text-sm font-bold text-slate-800">Saisie des mensurations</h4>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Fermer" className="text-slate-500">✕</button>
         </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto text-xs flex-1">
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600 block">Adhérent Concerné *</label>
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              required
-              disabled={!!initialClientId}
-            >
-              <option value="">-- Choisir le client --</option>
-              {clients.map(c => (
-                <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
+          <fieldset disabled={saving} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
             <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Poids (kg) *</label>
-              <input
-                type="number"
-                step="0.1"
-                required
-                value={weight}
-                onChange={(e) => setWeight(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              />
+              <label htmlFor="measurement-client" className="block font-semibold text-slate-600">Cliente concernée *</label>
+              <ClientSearchField inputId="measurement-client" clients={clients} value={clientId} onChange={setClientId} disabled={!!initialClientId} />
             </div>
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Masse Grasse (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={bodyFat}
-                onChange={(e) => setBodyFat(e.target.value === '' ? '' : Number(e.target.value))}
-                placeholder="ex: 22"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {composition.map(field => <label key={field.key} className="block space-y-1 font-semibold text-slate-600">
+                <span>{field.label}{field.key === 'weight' ? ' *' : ''}</span>
+                <input name={field.key} type="number" inputMode="decimal" min={field.key === 'weight' ? 0.01 : 0}
+                  max={field.max} step="0.01" required={field.key === 'weight'} placeholder={field.placeholder} className={inputClass} />
+              </label>)}
             </div>
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-600 block">Masse Muscle (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={muscleMass}
-                onChange={(e) => setMuscleMass(e.target.value === '' ? '' : Number(e.target.value))}
-                placeholder="ex: 35"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-3 space-y-2">
-            <span className="font-bold text-slate-800 block text-[11px] uppercase tracking-wider">Mensurations anatomiques (cm)</span>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600 block">Tour de poitrine</label>
-                <input
-                  type="number"
-                  value={chest}
-                  onChange={(e) => setChest(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder="ex: 95"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600 block">Tour de taille</label>
-                <input
-                  type="number"
-                  value={waist}
-                  onChange={(e) => setWaist(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder="ex: 78"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600 block">Tour de hanches</label>
-                <input
-                  type="number"
-                  value={hips}
-                  onChange={(e) => setHips(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder="ex: 102"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600 block">Tour de cuisses</label>
-                <input
-                  type="number"
-                  value={thighs}
-                  onChange={(e) => setThighs(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder="ex: 58"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none"
-                />
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-800">Mensurations anatomiques (cm)</h5>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {anatomy.map(field => <label key={field.key} className="block space-y-1 font-semibold text-slate-600">
+                  <span>{field.label}</span>
+                  <input name={field.key} type="number" inputMode="decimal" min="0.01" max="400" step="0.01" placeholder={field.placeholder} className={inputClass} />
+                </label>)}
               </div>
             </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold cursor-pointer"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 bg-[#0284c7] hover:bg-[#0369a1] font-semibold text-white rounded-xl cursor-pointer"
-            >
-              Enregistrer
-            </button>
+          </fieldset>
+          <div className="shrink-0 border-t border-slate-100 p-4">
+            {error && <p role="alert" className="mb-2 text-red-700">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onClose} disabled={saving} className="rounded-xl bg-slate-100 px-4 py-2 font-semibold">Annuler</button>
+              <button type="submit" disabled={saving} className="rounded-xl bg-[#0284c7] px-4 py-2 font-semibold text-white disabled:opacity-60">
+                {saving ? 'Enregistrement…' : 'Enregistrer'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
