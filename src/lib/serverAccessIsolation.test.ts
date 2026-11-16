@@ -430,6 +430,21 @@ async function run() {
         action: 'reverse_payment', centerId: 'center-5', paymentId: 'sidi-payment',
       }));
       assert.equal(response.status, 403);
+      const offer = { id: 'sidi-test-offer', name: 'Forfait test', type: 'aq8', sessionsCount: 8, price: 15000 };
+      await db.doc('centers/center-5').set({ customPackages: [offer], customActivePackages: [offer.id] }, { merge: true });
+      await db.doc('clients/sidi-payment-client').set({ centerId: 'center-5', firstName: 'Test', lastName: 'Cliente', status: 'active' });
+      const payment = {
+        action: 'record_payment', centerId: 'center-5', paymentId: 'sidi-staff-payment',
+        clientId: 'sidi-payment-client', packageId: offer.id, amount: offer.price, method: 'cash',
+        receiptNumber: 'TEST-SIDI-STAFF', date: new Date().toISOString().slice(0, 10),
+        autoActivatePackage: true, clientPackageId: 'sidi-staff-client-package',
+      };
+      const recorded = await mutateOperations(authenticatedRequest(sidiStaff.token, payment));
+      const data = await recorded.json();
+      assert.equal(recorded.status, 200, JSON.stringify(data));
+      assert.equal(data.packageActivated, true);
+      assert.equal((await db.doc('payments/sidi-staff-payment').get()).data()?.recordedByUserId, sidiStaff.uid);
+      assert.equal((await readFinanceSummary(authenticatedRequest(sidiStaff.token, { centerId: 'center-5' }))).status, 403);
     });
 
 

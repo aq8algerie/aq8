@@ -53,7 +53,7 @@ import { useData } from "@/components/context/DataProvider";
 
 import { saveDocument, syncCollection as syncFirestoreCollection } from "@/src/lib/firestoreRepository";
 import { getPublicCenters } from "@/src/lib/centerVisibility";
-import { canReadCenterFinances } from "@/src/lib/financialAccess";
+import { canReadCenterFinances, RESTRICTED_FINANCE_CENTER_ID } from "@/src/lib/financialAccess";
 import { AQ8Database } from "@/src/mockData";
 
 import { SuperAdminTabId } from "@/src/components/super-admin/SuperAdminTabs";
@@ -113,6 +113,8 @@ export default function CrmPage() {
   // Navigation and UI state within the CRM
   const [crmSuperAdminTab, setCrmSuperAdminTab] = useState<SuperAdminTabId>("dashboard");
   const [crmCenterManagerTab, setCrmCenterManagerTab] = useState<"dashboard" | "schedule" | "clients" | "bookings" | "payments" | "services" | "settings">("dashboard");
+  const [paymentFormRequested, setPaymentFormRequested] = useState(false);
+  const showPaymentMenuAction = crmRole === "center_manager" && crmCenterId === RESTRICTED_FINANCE_CENTER_ID && !canReadFinances;
   const [crmSidebarOpen, setCrmSidebarOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -487,6 +489,15 @@ export default function CrmPage() {
               </nav>
             ) : (
               <nav className="space-y-1">
+                {showPaymentMenuAction && (
+                  <button type="button" aria-haspopup="dialog" onClick={() => {
+                    setPaymentFormRequested(true);
+                    setCrmSidebarOpen(false);
+                  }} className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold text-white hover:bg-white/10">
+                    <DollarSign className="h-4 w-4 shrink-0" />
+                    Encaisser un paiement
+                  </button>
+                )}
                 {[
                   { id: "dashboard" as const, label: "Tableau de bord", icon: Activity },
                   { id: "schedule" as const, label: "Planning du Jour", icon: Calendar },
@@ -558,6 +569,8 @@ export default function CrmPage() {
           <Suspense fallback={<CrmLoadingState />}>
             <CenterManagerViews
               canReadFinances={canReadFinances}
+              paymentFormRequested={showPaymentMenuAction && paymentFormRequested}
+              onPaymentFormRequestHandled={() => setPaymentFormRequested(false)}
               centerId={crmCenterId || "center-1"}
               centers={centers}
               clients={clients}

@@ -84,7 +84,7 @@ export function ManagerTabs({
 
       {/* Mobile Top Horizontal Compact Bar */}
       <div className="flex md:hidden border-b border-slate-200 overflow-x-auto gap-1 pb-px scrollbar-none px-1">
-        {tabs.map(tab => {
+        {tabs.filter(tab => tab.id !== 'payments' || canReadFinances).map(tab => {
           const badgeCount = badges[tab.id] || 0;
           return (
             <button

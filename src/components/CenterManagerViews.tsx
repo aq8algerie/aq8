@@ -24,6 +24,7 @@ import { isRealPackage } from '../lib/packageRules';
 // Manager subviews
 import { ManagerTopBanner } from './manager/ManagerTopBanner';
 import { ManagerTabs, SubTabId } from './manager/ManagerTabs';
+import { RESTRICTED_FINANCE_CENTER_ID } from '../lib/financialAccess';
 import { ManagerDashboard } from './manager/ManagerDashboard';
 import { ManagerScheduleView } from './manager/ManagerScheduleView';
 import { ManagerClientsView } from './manager/ManagerClientsView';
@@ -69,6 +70,8 @@ type PendingClientAction =
 
 export function CenterManagerViews({
   canReadFinances = false,
+  paymentFormRequested = false,
+  onPaymentFormRequestHandled,
   centerId,
   centers,
   clients,
@@ -85,6 +88,8 @@ export function CenterManagerViews({
   userName
 }: {
   canReadFinances?: boolean;
+  paymentFormRequested?: boolean;
+  onPaymentFormRequestHandled?: () => void;
   centerId: string;
   centers: Center[];
   clients: Client[];
@@ -138,6 +143,17 @@ export function CenterManagerViews({
   // Pre-selected client state for modals
   const [pkgAssignClientId, setPkgAssignClientId] = useState<string>('');
   const [payClientId, setPayClientId] = useState<string>('');
+  const showPaymentMenuAction = centerId === RESTRICTED_FINANCE_CENTER_ID && !canReadFinances;
+  const openPaymentForm = React.useCallback(() => {
+    setPayClientId('');
+    setShowPaymentModal(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (!paymentFormRequested) return;
+    if (showPaymentMenuAction) openPaymentForm();
+    onPaymentFormRequestHandled?.();
+  }, [paymentFormRequested, showPaymentMenuAction, openPaymentForm, onPaymentFormRequestHandled]);
   const [measClientId, setMeasClientId] = useState<string>('');
   const [savedMeasurement, setSavedMeasurement] = useState<Measurement | null>(null);
 

@@ -98,10 +98,10 @@ export function PaymentModal({
     }
   };
   return (
-    <div id="modal-payment" className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200">
+    <div id="modal-payment" className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="payment-title" className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-          <h4 className="font-bold text-slate-800 text-sm font-display">Enregistrer un paiement</h4>
+          <h4 id="payment-title" className="font-bold text-slate-800 text-sm font-display">Enregistrer un paiement</h4>
           <button type="button" onClick={onClose} disabled={isSubmitting} className="text-slate-400 hover:text-slate-600 font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-40">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
