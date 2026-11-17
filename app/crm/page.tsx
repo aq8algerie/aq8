@@ -489,20 +489,12 @@ export default function CrmPage() {
               </nav>
             ) : (
               <nav className="space-y-1">
-                {showPaymentMenuAction && (
-                  <button type="button" aria-haspopup="dialog" onClick={() => {
-                    setPaymentFormRequested(true);
-                    setCrmSidebarOpen(false);
-                  }} className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold text-white hover:bg-white/10">
-                    <DollarSign className="h-4 w-4 shrink-0" />
-                    Encaisser un paiement
-                  </button>
-                )}
                 {[
                   { id: "dashboard" as const, label: "Tableau de bord", icon: Activity },
                   { id: "schedule" as const, label: "Planning du Jour", icon: Calendar },
                   { id: "clients" as const, label: "Gestion Clients", icon: Users },
                   { id: "bookings" as const, label: "Réservations", icon: Calendar },
+                  ...(showPaymentMenuAction ? [{ id: "record-payment" as const, label: "Encaisser un paiement", icon: DollarSign }] : []),
                   ...(canReadFinances ? [{ id: "payments" as const, label: "Paiements Encaissés", icon: DollarSign }] : []),
                   { id: "services" as const, label: "Prestations & Forfaits", icon: Layers },
                   { id: "settings" as const, label: "Paramètres", icon: Settings }
@@ -512,8 +504,11 @@ export default function CrmPage() {
                   return (
                     <button
                       key={tab.id}
+                      type="button"
+                      aria-haspopup={tab.id === "record-payment" ? "dialog" : undefined}
                       onClick={() => {
-                        setCrmCenterManagerTab(tab.id);
+                        if (tab.id === "record-payment") setPaymentFormRequested(true);
+                        else setCrmCenterManagerTab(tab.id);
                         setCrmSidebarOpen(false);
                       }}
                       className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-premium text-xs font-bold cursor-pointer text-left ${
