@@ -13,7 +13,7 @@ const measurement: Measurement = {
   waist:94,heightCm:160,leftArm:37,lowerAbdomen:114,navel:112,thighHigh:72,thighMid:65,targetWeight:90,loggedBy:'legacy-import',
 };
 const details=renderToStaticMarkup(<MeasurementDetails measurement={measurement} />);
-for(const label of ['Taille corporelle','Tour de taille','Bras gauche','Bas abdomen','Nombril','Cuisses H','Cuisses M','Objectif de poids']) assert(details.includes(label),label);
+for(const label of ['Taille corporelle','Tour de taille','Bras gauche','Bas du ventre','Nombril','Cuisses H','Cuisses M','Objectif de poids']) assert(details.includes(label),label);
 for(const value of ['160 cm','94 cm','90 kg','72 cm','65 cm']) assert(details.includes(value),value);
 const invalid: Measurement={...measurement,heightCm:undefined,targetWeight:undefined,historicalMeasurements:{height:'1068.00',waist:'94.00',leftArm:'37.00',lowerAbdomen:'114.00',navel:'112.00',thighHigh:'72.00',thighMid:'65.00',targetWeight:'1.65',measuredAt:'2023-08-28T20:49:51',sourceSha256:'source',sourcePage:3}};
 const anomaly=renderToStaticMarkup(<MeasurementDetails measurement={invalid} />);
@@ -39,7 +39,7 @@ console.log('Historical memberships: inactive archive, dates, no activation acti
 const comparison = renderToStaticMarkup(<MeasurementComparison measurements={[
   { ...measurement, date: '2026-10-02', leftArm: 99, hips: 120 },
   { ...measurement, id: 'october-last', date: '2026-10-23', leftArm: 36, hips: 104 },
-  { ...measurement, id: 'november', date: '2026-11-07', leftArm: 34.5, hips: 101, navel: undefined },
+  { ...measurement, id: 'november', date: '2026-11-07', leftArm: 34.5, hips: 101, navel: undefined, lowerAbdomen: 110.5, thighHigh: 70.75, thighMid: 63.5 },
 ]} />);
 assert.match(comparison, /23\/10\/2026/);
 assert.match(comparison, /7\/11\/2026|07\/11\/2026/);
@@ -47,3 +47,11 @@ assert.match(comparison, /-1,5 cm/);
 assert.match(comparison, /-3 cm/);
 assert.doesNotMatch(comparison, /99 cm|NaN/);
 assert.match(comparison, /Nombril<\/th><td[^>]*>112 cm<\/td><td[^>]*>—<\/td><td[^>]*>—<\/td>/);
+
+for (const [label, before, after, delta] of [
+  ['Bas du ventre', '114', '110,5', '-3,5'],
+  ['Cuisses haut', '72', '70,75', '-1,25'],
+  ['Cuisses milieu', '65', '63,5', '-1,5'],
+]) {
+  assert.match(comparison, new RegExp(`${label}</th><td[^>]*>${before} cm</td><td[^>]*>${after} cm</td><td[^>]*>${delta} cm</td>`));
+}

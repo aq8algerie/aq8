@@ -394,12 +394,18 @@ async function run() {
       const id = 'measurement-anatomy';
       const ref = doc(managerADb, 'measurements', id);
       const record = { id, clientId: 'client-a', centerId: 'center-a', date: '2026-11-09', weight: 70,
-        hips: 101.5, leftArm: 32.25, navel: 88.5, loggedBy: 'Manager A' };
+        hips: 101.5, leftArm: 32.25, navel: 88.5, lowerAbdomen: 94.5, thighHigh: 63.25, thighMid: 58.75, loggedBy: 'Manager A' };
       await assertFails(setDoc(ref, { ...record, leftArm: '32.25' }));
       await assertFails(setDoc(ref, { ...record, navel: 401 }));
       await assertSucceeds(setDoc(ref, record));
       assert.equal((await getDoc(ref)).data()?.leftArm, 32.25);
       await assertFails(updateDoc(ref, { navel: -1 }));
+      for (const field of ['lowerAbdomen', 'thighHigh', 'thighMid']) {
+        assert.equal((await getDoc(ref)).data()?.[field], record[field]);
+        await assertFails(setDoc(ref, { ...record, [field]: '90' }));
+        await assertFails(updateDoc(ref, { [field]: -1 }));
+        await assertFails(updateDoc(ref, { [field]: 401 }));
+      }
       await assertFails(getDoc(doc(managerBDb, 'measurements', id)));
     });
 

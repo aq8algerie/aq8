@@ -12,7 +12,7 @@ export function MeasurementDetails({ measurement: m }: { measurement: Measuremen
     ['Poids', m.weight, 'kg'], ['Taille corporelle', m.heightCm, 'cm'],
     ['Objectif de poids', m.targetWeight, 'kg'], ['Tour de taille', m.waist, 'cm'],
     ['Poitrine', m.chest, 'cm'], ['Hanches / fessier', m.hips, 'cm'],
-    ['Bras gauche', m.leftArm, 'cm'], ['Bas abdomen', m.lowerAbdomen, 'cm'],
+    ['Bras gauche', m.leftArm, 'cm'], ['Bas du ventre', m.lowerAbdomen, 'cm'],
     ['Nombril', m.navel, 'cm'], ['Cuisses H (haut)', m.thighHigh, 'cm'],
     ['Cuisses M (milieu)', m.thighMid, 'cm'], ['Cuisses (mesure synthétique)', m.thighs, 'cm'],
     ['Masse grasse', m.bodyFat, '%'], ['Masse musculaire', m.muscleMass, '%'],
@@ -21,7 +21,7 @@ export function MeasurementDetails({ measurement: m }: { measurement: Measuremen
   const unresolved = historical ? [
     !m.heightCm && Number(historical.height) > 0 ? `Taille : ${historical.height}` : '',
     !m.targetWeight && Number(historical.targetWeight) > 0 ? `Objectif : ${historical.targetWeight}` : '',
-    ...([['waist', 'Tour de taille'], ['leftArm', 'Bras gauche'], ['lowerAbdomen', 'Bas abdomen'],
+    ...([['waist', 'Tour de taille'], ['leftArm', 'Bras gauche'], ['lowerAbdomen', 'Bas du ventre'],
       ['navel', 'Nombril'], ['thighHigh', 'Cuisses H'], ['thighMid', 'Cuisses M']] as const)
       .filter(([key]) => !Object.hasOwn(m, key) && Number(historical[key]) > 0)
       .map(([key, label]) => `${label} : ${historical[key]}`),

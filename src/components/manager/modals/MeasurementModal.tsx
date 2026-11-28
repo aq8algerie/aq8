@@ -3,7 +3,7 @@ import type { Client, Measurement } from '../../../types';
 import { ClientSearchField } from './ClientSearchField';
 
 export type MeasurementEntry = Pick<Measurement, 'clientId' | 'weight' | 'bodyFat' | 'muscleMass' |
-  'chest' | 'waist' | 'hips' | 'thighs' | 'leftArm' | 'navel'>;
+  'chest' | 'waist' | 'hips' | 'thighs' | 'leftArm' | 'navel' | 'lowerAbdomen' | 'thighHigh' | 'thighMid'>;
 
 interface MeasurementModalProps {
   clients: Client[];
@@ -25,6 +25,9 @@ const anatomy = [
   { key: 'thighs', label: 'Tour de cuisses', placeholder: '58' },
   { key: 'leftArm', label: 'Tour du bras gauche', placeholder: '32' },
   { key: 'navel', label: 'Tour au nombril', placeholder: '86' },
+  { key: 'lowerAbdomen', label: 'Bas du ventre', placeholder: '90' },
+  { key: 'thighHigh', label: 'Cuisses haut', placeholder: '63' },
+  { key: 'thighMid', label: 'Cuisses milieu', placeholder: '58' },
 ] as const;
 
 export function MeasurementModal({ clients, onClose, onSubmit, initialClientId }: MeasurementModalProps) {

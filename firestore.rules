@@ -299,7 +299,8 @@ service cloud.firestore {
     function isValidMeasurementWrite(measurementId, centerId) {
       return request.resource.data.keys().hasOnly([
           'id', 'clientId', 'centerId', 'date', 'weight', 'bodyFat', 'muscleMass',
-          'chest', 'waist', 'hips', 'thighs', 'leftArm', 'navel', 'loggedBy', 'createdAt', 'updatedAt'
+          'chest', 'waist', 'hips', 'thighs', 'leftArm', 'navel', 'lowerAbdomen', 'thighHigh', 'thighMid',
+          'loggedBy', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.id == measurementId
         && request.resource.data.centerId == centerId
@@ -318,6 +319,9 @@ service cloud.firestore {
         && (!('thighs' in request.resource.data) || isOptionalNumber(request.resource.data.thighs, 0, 400))
         && (!('leftArm' in request.resource.data) || isOptionalNumber(request.resource.data.leftArm, 0.01, 400))
         && (!('navel' in request.resource.data) || isOptionalNumber(request.resource.data.navel, 0.01, 400))
+        && (!('lowerAbdomen' in request.resource.data) || isOptionalNumber(request.resource.data.lowerAbdomen, 0.01, 400))
+        && (!('thighHigh' in request.resource.data) || isOptionalNumber(request.resource.data.thighHigh, 0.01, 400))
+        && (!('thighMid' in request.resource.data) || isOptionalNumber(request.resource.data.thighMid, 0.01, 400))
         && request.resource.data.loggedBy is string
         && request.resource.data.loggedBy.size() > 0
         && request.resource.data.loggedBy.size() <= 160;

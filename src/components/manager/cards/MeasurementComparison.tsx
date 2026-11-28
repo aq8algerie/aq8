@@ -4,7 +4,7 @@ import type { Measurement } from '../../../types';
 const metrics = [
   ['weight', 'Poids', 'kg'], ['chest', 'Poitrine', 'cm'], ['waist', 'Tour de taille', 'cm'],
   ['hips', 'Fessier (hanches)', 'cm'], ['leftArm', 'Bras gauche', 'cm'], ['navel', 'Nombril', 'cm'],
-  ['lowerAbdomen', 'Bas abdomen', 'cm'], ['thighs', 'Cuisses', 'cm'],
+  ['lowerAbdomen', 'Bas du ventre', 'cm'], ['thighs', 'Cuisses', 'cm'],
   ['thighHigh', 'Cuisses haut', 'cm'], ['thighMid', 'Cuisses milieu', 'cm'],
   ['bodyFat', 'Masse grasse', '%'], ['muscleMass', 'Masse musculaire', '%'],
 ] as const;
