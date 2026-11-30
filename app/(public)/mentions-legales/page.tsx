@@ -85,6 +85,13 @@ export default async function LegalNoticePage() {
                 <strong className="text-[#242424]">{appName}</strong>, réseau de
                 centres de remise en forme.
               </p>
+              <p>
+                Conception et réalisation du site :{" "}
+                <a href="https://vsw-digital.fr/applications-web" className="underline transition hover:text-[#242424]">
+                  VSW Digital
+                </a>
+                , 78 avenue des Champs-Élysées, 75008 Paris
+              </p>
               <div className="grid gap-3 pt-2 sm:grid-cols-2">
                 <ContactLine icon={Building2} label="Adresse" value={address} />
                 <ContactLine icon={Phone} label="Téléphone" value={phone} />

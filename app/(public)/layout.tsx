@@ -502,7 +502,17 @@ export default function PublicLayout({
         </div>
 
         <div className="mx-auto mt-12 flex max-w-7xl flex-col items-center justify-between gap-4 border-t border-white/10 px-4 pt-6 text-center text-xs text-slate-500 sm:flex-row sm:px-6 sm:text-left lg:px-8">
-          <p>© 2026 AQ8 Algérie. Tous droits réservés.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:justify-start">
+            <p>© 2026 AQ8 Algérie. Tous droits réservés.</p>
+            {!pathname.startsWith("/client") && (
+              <p className="whitespace-nowrap">
+                Site réalisé par{" "}
+                <a href="https://vsw-digital.fr/" title="VSW Digital, agence web à Paris" className="transition hover:text-white">
+                  VSW Digital
+                </a>
+              </p>
+            )}
+          </div>
           <nav aria-label="Informations légales" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 sm:justify-end">
             <Link href="/mentions-legales" className="transition hover:text-white">
               Mentions légales
