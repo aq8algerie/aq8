@@ -64,7 +64,6 @@ import {
   onSnapshot,
   writeBatch,
   getDocs,
-  getDoc,
   query,
   where
 } from 'firebase/firestore';
@@ -81,7 +80,7 @@ import { PublicContact } from './components/public/PublicContact';
 import { PublicBooking } from './components/public/PublicBooking';
 
 import { saveDocument, syncCollection as syncFirestoreCollection } from './lib/firestoreRepository';
-import { canReadCenterFinances } from './lib/financialAccess';
+import { loadCrmSession, mustEndCrmSession } from './lib/crmSessionClient';
 import { getPublicCenters } from './lib/centerVisibility';
 
 const CrmPortal = React.lazy(() =>
@@ -106,15 +105,6 @@ function CrmLoadingState() {
 
 type CrmRole = 'super_admin' | 'center_manager';
 
-type CrmProfile = {
-  email?: string;
-  role: CrmRole;
-  centerId?: string | null;
-  name?: string;
-  displayName?: string;
-  active?: boolean;
-};
-
 export default function App() {
   const [canReadFinances, setCanReadFinances] = useState(false);
   // 1. SYSTEM STATES (PERSISTED IN LOCALSTORAGE)
@@ -134,6 +124,7 @@ export default function App() {
   });
 
   const [authReady, setAuthReady] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [crmRole, setCrmRole] = useState<CrmRole | null>(null);
   const [crmCenterId, setCrmCenterId] = useState<string | null>(null);
   const [loggedManagerName, setLoggedManagerName] = useState<string>('');
@@ -167,49 +158,42 @@ export default function App() {
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let mounted = true;
+    let generation = 0;
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      const requestGeneration = ++generation;
+      const isCurrent = () => mounted && generation === requestGeneration && auth.currentUser?.uid === user?.uid;
       AQ8Database.clearPrivateCache();
+      setCanReadFinances(false);
+      setCrmRole(null);
+      setCrmCenterId(null);
+      setLoggedManagerName('');
       if (!user) {
-        setCanReadFinances(false);
-        localStorage.removeItem('aq8_payments');
-        setCrmRole(null);
-        setCrmCenterId(null);
-        setLoggedManagerName('');
         setAuthReady(true);
         return;
       }
-
+      setSessionError(null);
+      setAuthReady(false);
       try {
-        const profileSnapshot = await getDoc(doc(db, 'users', user.uid));
-        if (!profileSnapshot.exists()) {
-          await signOut(auth);
-          setAuthReady(true);
-          return;
-        }
-
-        const profile = profileSnapshot.data() as CrmProfile;
-        if (profile.active === false || (profile.role !== 'super_admin' && profile.role !== 'center_manager')) {
-          await signOut(auth);
-          setAuthReady(true);
-          return;
-        }
-
+        const profile = await loadCrmSession(user);
+        if (!isCurrent()) return;
         setCrmRole(profile.role);
-        setCanReadFinances(canReadCenterFinances(profile));
-        setCrmCenterId(profile.role === 'center_manager' ? profile.centerId || null : null);
-        setLoggedManagerName(profile.displayName || profile.name || user.displayName || user.email || 'Utilisateur CRM');
+        setCanReadFinances(profile.canReadFinances);
+        setCrmCenterId(profile.centerId);
+        setLoggedManagerName(profile.name);
       } catch (error) {
-        console.error('Failed to restore CRM session:', error);
-        await signOut(auth).catch(() => undefined);
-        setCrmRole(null);
-        setCrmCenterId(null);
-        setLoggedManagerName('');
+        if (!isCurrent()) return;
+        setSessionError(error instanceof Error ? error.message : 'Vérification impossible. Réessayez.');
+        if (mustEndCrmSession(error)) await signOut(auth).catch(() => undefined);
       } finally {
-        setAuthReady(true);
+        if (isCurrent()) setAuthReady(true);
       }
     });
-
-    return unsubscribe;
+    return () => {
+      mounted = false;
+      generation++;
+      unsubscribe();
+    };
   }, []);
 
   // Public data is available to the website without opening CRM collections.
@@ -508,7 +492,8 @@ export default function App() {
   };
 
   // 5. AUTHENTICATION PORTAL ACTIONS
-  const handleLoginSuccess = (role: CrmRole, centerId: string | null, managerName: string) => {
+  const handleLoginSuccess = (role: CrmRole, centerId: string | null, managerName: string, financialAccess: boolean) => {
+    setCanReadFinances(financialAccess);
     setCrmRole(role);
     setCrmCenterId(centerId);
     setLoggedManagerName(managerName);
@@ -741,6 +726,7 @@ export default function App() {
             {currentRoute === 'login' && (
               <Suspense fallback={<CrmLoadingState />}>
                 <CrmPortal
+          initialError={sessionError}
                   centers={centers}
                   onLoginSuccess={handleLoginSuccess}
                 />
@@ -751,6 +737,7 @@ export default function App() {
               authReady ? (
                 <Suspense fallback={<CrmLoadingState />}>
                   <CrmPortal
+          initialError={sessionError}
                     centers={centers}
                     onLoginSuccess={handleLoginSuccess}
                   />

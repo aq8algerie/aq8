@@ -7,31 +7,25 @@ import React, { useState } from 'react';
 import { ShieldCheck, Lock, Mail, Loader2, KeyRound, ArrowLeft, CheckCircle2, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import type { User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
 import { Center } from '../types';
-import { auth, db } from '../lib/firebase';
+import { auth } from '../lib/firebase';
+
+import { loadCrmSession, mustEndCrmSession } from '../lib/crmSessionClient';
 
 type CrmRole = 'super_admin' | 'center_manager';
 
-type UserProfile = {
-  role: CrmRole;
-  centerId?: string | null;
-  name?: string;
-  displayName?: string;
-  active?: boolean;
-};
-
 export function CrmPortal({
-  centers,
+  initialError = null,
   onLoginSuccess
 }: {
   centers: Center[];
-  onLoginSuccess: (role: CrmRole, centerId: string | null, managerName: string) => void;
+  initialError?: string | null;
+  onLoginSuccess: (role: CrmRole, centerId: string | null, managerName: string, canReadFinances: boolean) => void;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
 
@@ -44,51 +38,25 @@ export function CrmPortal({
 
   const isAuthBusy = isSubmitting || isGoogleSubmitting;
 
-  const loadUserProfile = async (user: User): Promise<UserProfile> => {
-    const userRef = doc(db, 'users', user.uid);
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('La vérification de votre accès CRM a expiré. Réessayez dans quelques instants.')), 8000);
-    });
-    const snapshot = await Promise.race([getDoc(userRef), timeoutPromise]);
-    const userEmailDisplay = user.email ? ` (${user.email})` : '';
-
-    if (!snapshot.exists()) {
-      throw new Error(`Votre compte${userEmailDisplay} est authentifié, mais aucun accès CRM ne lui a été attribué. Contactez le super administrateur.`);
-    }
-
-    const profile = snapshot.data() as UserProfile;
-    if (profile.active !== true) {
-      throw new Error('Votre accès CRM est désactivé. Contactez le super administrateur.');
-    }
-    if (profile.role !== 'super_admin' && profile.role !== 'center_manager') {
-      throw new Error('Le rôle associé à votre compte CRM est invalide.');
-    }
-    if (profile.role === 'center_manager' && !profile.centerId) {
-      throw new Error('Aucun centre n’est rattaché à votre compte manager.');
-    }
-
-    return profile;
+  const completeAuthenticatedLogin = async (user: User) => {
+    const profile = await loadCrmSession(user);
+    if (auth.currentUser?.uid !== user.uid) return;
+    onLoginSuccess(profile.role, profile.centerId, profile.name, profile.canReadFinances);
   };
 
-  const completeAuthenticatedLogin = async (user: User) => {
-    const profile = await loadUserProfile(user);
-    const centerId = profile.role === 'center_manager' ? profile.centerId || null : null;
-
-    if (profile.role === 'center_manager') {
-      const associatedCenter = centers.find(c => c.id === centerId);
-      if (!associatedCenter) {
-        throw new Error('Votre centre de rattachement est inexistant ou désactivé.');
-      }
-      if (associatedCenter.status === 'showcase' || associatedCenter.status === 'suspended') {
-        throw new Error("L'accès CRM de votre centre est temporairement suspendu. Veuillez contacter la direction.");
-      }
+  const retryAccessVerification = async () => {
+    const user = auth.currentUser;
+    if (!user || isAuthBusy) return;
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await completeAuthenticatedLogin(user);
+    } catch (error) {
+      if (mustEndCrmSession(error)) await signOut(auth).catch(() => undefined);
+      setErrorMessage(error instanceof Error ? error.message : 'Vérification impossible. Réessayez.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onLoginSuccess(
-      profile.role,
-      centerId,
-      profile.displayName || profile.name || user.displayName || user.email || 'Utilisateur CRM'
-    );
   };
 
   const getFriendlyAuthError = (error: unknown, fallback: string) => {
@@ -127,7 +95,7 @@ export function CrmPortal({
       const credential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
       await completeAuthenticatedLogin(credential.user);
     } catch (error) {
-      await signOut(auth).catch(() => undefined);
+      if (mustEndCrmSession(error)) await signOut(auth).catch(() => undefined);
       setErrorMessage(getFriendlyAuthError(error, 'Connexion impossible. Vérifiez vos identifiants.'));
     } finally {
       setIsSubmitting(false);
@@ -144,7 +112,7 @@ export function CrmPortal({
       const credential = await signInWithPopup(auth, provider);
       await completeAuthenticatedLogin(credential.user);
     } catch (error) {
-      await signOut(auth).catch(() => undefined);
+      if (mustEndCrmSession(error)) await signOut(auth).catch(() => undefined);
       setErrorMessage(getFriendlyAuthError(error, 'Connexion Google impossible.'));
     } finally {
       setIsGoogleSubmitting(false);
@@ -353,6 +321,8 @@ export function CrmPortal({
               {errorMessage && (
                 <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium">
                   {errorMessage}
+                  {auth.currentUser && <button type="button" disabled={isAuthBusy} onClick={retryAccessVerification}
+                    className="mt-2 block font-bold underline disabled:opacity-50">Réessayer la vérification</button>}
                 </div>
               )}
 

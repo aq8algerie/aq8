@@ -70,6 +70,7 @@ async function run() {
   const { getAdminDb } = await import('./serverFirebaseAdmin');
   const { POST: mutateClients } = await import('../../app/api/crm-clients/route');
   const { POST: mutateOperations } = await import('../../app/api/crm-operations/route');
+  const { POST: readSession } = await import('../../app/api/crm-session/route');
   const { POST: readFinanceSummary } = await import('../../app/api/crm-financial-summary/route');
   const { POST: readHistory } = await import('../../app/api/crm-legacy-history/route');
   const { POST: readTimeline } = await import('../../app/api/crm-client-timeline/route');
@@ -419,6 +420,33 @@ async function run() {
       const user = await getAdminAuthInstance().getUserByEmail('unknown-member@security.test');
       assert.equal(user.emailVerified, false);
       assert.equal(user.displayName, 'Adhérent');
+    });
+
+    await testCase('CRM session login checks role, center and financial privacy without exposing internal data', async () => {
+      assert.equal((await readSession(authenticatedRequest(''))).status, 401);
+      const staff = await readSession(authenticatedRequest(sidiStaff.token));
+      assert.equal(staff.status, 200);
+      assert.match(staff.headers.get('Cache-Control') || '', /no-store/);
+      const { profile } = await staff.json();
+      assert.deepEqual(Object.keys(profile).sort(), ['uid', 'role', 'centerId', 'name', 'canReadFinances'].sort());
+      assert.equal(profile.uid, sidiStaff.uid);
+      assert.equal(profile.centerId, 'center-5');
+      assert.equal(profile.canReadFinances, false);
+      const owner = await (await readSession(authenticatedRequest(sidiOwner.token))).json();
+      assert.equal(owner.profile.canReadFinances, true);
+      assert.equal((await readSession(authenticatedRequest(managerSuspended.token))).status, 403);
+      assert.equal((await readSession(authenticatedRequest(inactiveManager.token))).status, 403);
+    });
+
+    await testCase('a temporary Auth verification outage returns retryable service unavailable', async () => {
+      const adminAuth = getAdminAuthInstance();
+      const original = adminAuth.verifyIdToken;
+      adminAuth.verifyIdToken = async () => { throw Object.assign(new Error('Temporary Auth outage'), { code: 'auth/internal-error' }); };
+      try {
+        assert.equal((await readSession(authenticatedRequest(sidiStaff.token))).status, 503);
+      } finally {
+        adminAuth.verifyIdToken = original;
+      }
     });
 
     await testCase('Sidi Yahia financial permissions are verified on the server', async () => {

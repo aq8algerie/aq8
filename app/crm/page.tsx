@@ -44,7 +44,6 @@ import {
   collection,
   doc,
   onSnapshot,
-  getDoc,
   query,
   where
 } from "firebase/firestore";
@@ -53,21 +52,15 @@ import { useData } from "@/components/context/DataProvider";
 
 import { saveDocument, syncCollection as syncFirestoreCollection } from "@/src/lib/firestoreRepository";
 import { getPublicCenters } from "@/src/lib/centerVisibility";
-import { canReadCenterFinances, RESTRICTED_FINANCE_CENTER_ID } from "@/src/lib/financialAccess";
+import { loadCrmSession, mustEndCrmSession } from "@/src/lib/crmSessionClient";
+import { RESTRICTED_FINANCE_CENTER_ID } from "@/src/lib/financialAccess";
 import { AQ8Database } from "@/src/mockData";
 
 import { SuperAdminTabId } from "@/src/components/super-admin/SuperAdminTabs";
 
 type CrmRole = "super_admin" | "center_manager";
 
-type CrmProfile = {
-  email?: string;
-  role?: string;
-  centerId?: string | null;
-  name?: string;
-  displayName?: string;
-  active?: boolean;
-};
+
 
 function CrmLoadingState() {
   return (
@@ -96,6 +89,7 @@ export default function CrmPage() {
 
   // Authentication & session states
   const [authReady, setAuthReady] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [crmRole, setCrmRole] = useState<CrmRole | null>(null);
   const [crmCenterId, setCrmCenterId] = useState<string | null>(null);
   const [loggedManagerName, setLoggedManagerName] = useState("");
@@ -138,61 +132,42 @@ export default function CrmPage() {
 
   // Set up auth state listener
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let mounted = true;
+    let generation = 0;
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      const requestGeneration = ++generation;
+      const isCurrent = () => mounted && generation === requestGeneration && auth.currentUser?.uid === user?.uid;
       AQ8Database.clearPrivateCache();
+      setCanReadFinances(false);
+      setCrmRole(null);
+      setCrmCenterId(null);
+      setLoggedManagerName('');
       if (!user) {
-        setCanReadFinances(false);
-        setCrmRole(null);
-        setCrmCenterId(null);
-        setLoggedManagerName("");
         setAuthReady(true);
         return;
       }
-
+      setSessionError(null);
+      setAuthReady(false);
       try {
-        const profileSnapshot = await getDoc(doc(db, "users", user.uid));
-        if (!profileSnapshot.exists()) {
-          await signOut(auth);
-          setAuthReady(true);
-          return;
-        }
-
-        const profile = profileSnapshot.data() as CrmProfile;
-        if (profile.active === false || (profile.role !== "super_admin" && profile.role !== "center_manager")) {
-          await signOut(auth);
-          setAuthReady(true);
-          return;
-        }
-
-        if (profile.role === "center_manager" && profile.centerId) {
-          const centerSnap = await getDoc(doc(db, "centers", profile.centerId));
-          if (centerSnap.exists()) {
-            const cStatus = (centerSnap.data()?.status || 'active').trim().toLowerCase();
-            if (cStatus === 'showcase' || cStatus === 'suspended') {
-              await signOut(auth);
-              setAuthReady(true);
-              return;
-            }
-          }
-        }
-
-        setCrmRole(profile.role as CrmRole);
-        setCanReadFinances(canReadCenterFinances(profile));
-        setCrmCenterId(profile.role === "center_manager" ? profile.centerId || null : null);
-        setLoggedManagerName(profile.displayName || profile.name || user.displayName || user.email || "Utilisateur CRM");
+        const profile = await loadCrmSession(user);
+        if (!isCurrent()) return;
+        setCrmRole(profile.role);
+        setCanReadFinances(profile.canReadFinances);
+        setCrmCenterId(profile.centerId);
+        setLoggedManagerName(profile.name);
       } catch (error) {
-        setCanReadFinances(false);
-        console.error("Failed to restore CRM session:", error);
-        await signOut(auth).catch(() => undefined);
-        setCrmRole(null);
-        setCrmCenterId(null);
-        setLoggedManagerName("");
+        if (!isCurrent()) return;
+        setSessionError(error instanceof Error ? error.message : 'Vérification impossible. Réessayez.');
+        if (mustEndCrmSession(error)) await signOut(auth).catch(() => undefined);
       } finally {
-        setAuthReady(true);
+        if (isCurrent()) setAuthReady(true);
       }
     });
-
-    return unsubscribe;
+    return () => {
+      mounted = false;
+      generation++;
+      unsubscribe();
+    };
   }, []);
 
   // Sync real-time Firestore listeners once authenticated
@@ -288,7 +263,8 @@ export default function CrmPage() {
     });
   };
 
-  const handleLoginSuccess = (role: CrmRole, centerId: string | null, managerName: string) => {
+  const handleLoginSuccess = (role: CrmRole, centerId: string | null, managerName: string, financialAccess: boolean) => {
+    setCanReadFinances(financialAccess);
     setCrmRole(role);
     setCrmCenterId(centerId);
     setLoggedManagerName(managerName);
@@ -337,6 +313,7 @@ export default function CrmPage() {
     return (
       <div className="min-h-screen bg-slate-100/70 flex items-center justify-center p-3 sm:p-6 lg:p-8">
         <CrmPortal
+          initialError={sessionError}
           centers={centers}
           onLoginSuccess={handleLoginSuccess}
         />

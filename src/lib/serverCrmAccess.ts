@@ -46,6 +46,10 @@ export async function verifyServerCrmAccess(
     token = await getAdminAuthInstance().verifyIdToken(readBearerToken(request), true);
   } catch (error) {
     if (error instanceof CrmAccessError) throw error;
+    const code = String((error as { code?: unknown })?.code || '');
+    if (!code.startsWith('auth/') || ['auth/internal-error', 'auth/network-request-failed', 'auth/too-many-requests'].includes(code)) {
+      throw new CrmAccessError('La vérification de votre session est momentanément indisponible. Réessayez.', 503);
+    }
     throw new CrmAccessError('Session CRM invalide ou révoquée.', 401);
   }
 

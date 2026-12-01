@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 
 const testFiles = [
+  'scripts/crm-session-client.test.ts',
+  'scripts/crm-session-form.test.tsx',
   'src/lib/firestoreIsolation.test.ts',
   'src/lib/serverAccessIsolation.test.ts',
   'scripts/session-booking.integration.test.ts',
